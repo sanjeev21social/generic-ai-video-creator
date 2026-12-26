@@ -1,0 +1,41 @@
+"""Export all SQLAlchemy ORM models so Alembic and metadata discover them."""
+
+from backend.models.entities import (
+    Chapter,
+    CostRecord,
+    GenerationJob,
+    GenerationLog,
+    MediaAsset,
+    Project,
+    ProviderConfiguration,
+    ResearchDocument,
+    ResearchSource,
+    Scene,
+    Script,
+    Series,
+    Storyboard,
+    Subtitle,
+    UserSettings,
+    VideoOutput,
+    VoiceConfiguration,
+)
+
+__all__ = [
+    "Chapter",
+    "CostRecord",
+    "GenerationJob",
+    "GenerationLog",
+    "MediaAsset",
+    "Project",
+    "ProviderConfiguration",
+    "ResearchDocument",
+    "ResearchSource",
+    "Scene",
+    "Script",
+    "Series",
+    "Storyboard",
+    "Subtitle",
+    "UserSettings",
+    "VideoOutput",
+    "VoiceConfiguration",
+]

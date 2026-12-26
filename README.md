@@ -2,8 +2,8 @@
 
 A modular, local-first, multi-agent AI video creation platform that generates narrated, animated MP4 videos from any user topic, category, language, duration, audience, and visual style — with **zero mandatory API, subscription, or generation costs**.
 
-> **Current Status:** Phase 1 complete (environment inspection, directory skeleton, architecture, hardware & model recommendations, and phased plan).
-> **Awaiting user approval before starting Phase 2.**
+> **Current Status:** Phase 2 complete (FastAPI backend, React + TypeScript UI, SQLite/SQLAlchemy 17-table schema, Alembic migrations, mandatory output folder picker & validation, zero-cost policy enforcement, and automated tests passing).
+> **Awaiting user approval before starting Phase 3 (Ollama local LLM integration).**
 
 ## Core Principles
 
@@ -17,7 +17,28 @@ A modular, local-first, multi-agent AI video creation platform that generates na
 
 - [Architecture & System Design](docs/architecture.md) — Orchestration, 10 agents, provider interfaces, zero-cost guard, folder selection, database ER diagram, and security design.
 - [Hardware Inspection & Model Recommendations](docs/hardware-and-models.md) — Verified Apple M2 specs, installed vs. missing tools, local LLM/TTS recommendations, memory budget, and honest limitations.
-- [Phased Development Plan](docs/development-plan.md) — 10-phase roadmap, exit criteria, test strategy, and approvals needed before Phase 2.
+- [Phased Development Plan](docs/development-plan.md) — 10-phase roadmap, exit criteria, test strategy, and approvals needed before Phase 3.
+
+## Running Phase 2 Locally
+
+Backend (auto-initializes SQLite via Alembic and seeds defaults):
+
+```bash
+.venv/bin/uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Frontend (proxies `/api` to `http://127.0.0.1:8000`):
+
+```bash
+npm --prefix frontend run dev
+```
+
+Tests & Frontend Build:
+
+```bash
+.venv/bin/pytest -v
+npm --prefix frontend run build
+```
 
 ## Project Structure
 

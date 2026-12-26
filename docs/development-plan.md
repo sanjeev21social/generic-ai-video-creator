@@ -8,8 +8,8 @@ Strict incremental implementation plan. **No phase starts until the previous pha
 
 | Phase | Scope | Status | Gate Before Next Phase |
 |---|---|---|---|
-| **1** | Environment inspection, directory skeleton, architecture, hardware/model docs | **Complete (awaiting approval)** | User approves architecture, model plan & Phase 2 start |
-| **2** | Backend (FastAPI), Frontend (React+TS), SQLite + SQLAlchemy + Alembic, output folder picker & validation, project/job APIs | Pending | API + DB + folder validation tests pass; UI loads & creates projects |
+| **1** | Environment inspection, directory skeleton, architecture, hardware/model docs | **Complete** | Passed |
+| **2** | Backend (FastAPI), Frontend (React+TS), SQLite + SQLAlchemy + Alembic, output folder picker & validation, project/job APIs | **Complete (awaiting Phase 3 approval)** | 9/9 pytest passing; `tsc --noEmit && vite build` passing |
 | **3** | Provider interfaces, `ZeroCostGuard`, Ollama `LLMProvider`, free `ResearchProvider`, Topic Planner & Script Writer | Pending | User approves Ollama install + model; local connectivity & JSON output tested |
 | **4** | Series & chapter management: roadmap generation, edit/approve/reject/regenerate, continuity & batch/single execution | Pending | Series continuity & chapter CRUD tests pass |
 | **5** | Storyboard Agent, Quality Review Agent, local `ImageGenerationProvider` (SVG/Cairo/Pillow/Matplotlib), license tracking | Pending | Storyboard & asset generation tests pass; visual samples verified |
