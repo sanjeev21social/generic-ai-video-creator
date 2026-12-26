@@ -12,14 +12,18 @@ export function SettingsPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [defaultLang, setDefaultLang] = useState('');
   const [defaultVoice, setDefaultVoice] = useState('');
+  const [health, setHealth] = useState<
+    Array<{ capability: string; provider_name: string; execution_mode: string; available: boolean; message: string }>
+  >([]);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getSettings(), api.listProviders()])
-      .then(([s, p]) => {
+    Promise.all([api.getSettings(), api.listProviders(), api.providersHealth()])
+      .then(([s, p, h]) => {
         setSettings(s);
         setProviders(p);
+        setHealth(h);
         setDefaultDir(s.default_output_dir);
         setDefaultLang(s.default_language);
         setDefaultVoice(s.default_voice);
@@ -120,6 +124,34 @@ export function SettingsPage() {
             <Save className="h-4 w-4" />
             Save Defaults
           </button>
+        </div>
+      </section>
+
+      <section className="card space-y-4">
+        <h3 className="text-sm font-semibold text-white">Live Provider Health Checks</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {health.map((h) => (
+            <div
+              key={`${h.capability}-${h.provider_name}`}
+              className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs space-y-1"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200 uppercase">
+                  {h.capability}: {h.provider_name}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                    h.available
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}
+                >
+                  {h.available ? 'READY' : 'UNAVAILABLE'}
+                </span>
+              </div>
+              <p className="text-slate-400">{h.message}</p>
+            </div>
+          ))}
         </div>
       </section>
 

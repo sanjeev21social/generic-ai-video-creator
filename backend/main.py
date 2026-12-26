@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.api.pipeline_router import pipeline_router
 from backend.api.router import api_router
 from backend.config import get_settings
 from backend.database.init_db import init_database
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(api_router)
+    app.include_router(pipeline_router)
     return app
 
 

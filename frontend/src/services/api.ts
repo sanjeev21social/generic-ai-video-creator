@@ -125,4 +125,94 @@ export const api = {
     const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
     return request<MediaAsset[]>(`/assets${qs}`);
   },
+
+  // Phases 3–9: Health, Agents, Series, Pipeline, Reports
+  llmHealth: (provider?: string) =>
+    request<{
+      provider_name: string;
+      execution_mode: string;
+      available: boolean;
+      model_available: boolean;
+      message: string;
+    }>(`/llm/health${provider ? `?provider=${encodeURIComponent(provider)}` : ''}`),
+  providersHealth: () =>
+    request<
+      Array<{
+        capability: string;
+        provider_name: string;
+        execution_mode: string;
+        available: boolean;
+        model_available: boolean;
+        message: string;
+      }>
+    >('/providers/health'),
+  getSeries: (projectId: string) =>
+    request<{
+      id: string;
+      title: string;
+      status: string;
+      glossary: Record<string, string>;
+      chapters: Array<{
+        id: string;
+        chapter_number: number;
+        title: string;
+        summary: string;
+        key_concepts: string[];
+        estimated_duration_sec: number;
+        approval_status: string;
+        generation_status: string;
+        continuity_summary: string;
+      }>;
+    }>(`/projects/${projectId}/series`),
+  generateRoadmap: (projectId: string, chapter_count = 10, llm_provider = 'mock', research_provider = 'mock') =>
+    request(`/projects/${projectId}/series/roadmap`, {
+      method: 'POST',
+      body: JSON.stringify({ chapter_count, llm_provider, research_provider }),
+    }),
+  updateChapter: (chapterId: string, patch: Record<string, unknown>) =>
+    request(`/chapters/${chapterId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  approveChapter: (chapterId: string, status: 'approved' | 'rejected' | 'pending') =>
+    request(`/chapters/${chapterId}/approval`, { method: 'POST', body: JSON.stringify({ status }) }),
+  approveAllChapters: (seriesId: string) =>
+    request(`/series/${seriesId}/approve-all`, { method: 'POST' }),
+  runPipeline: (
+    projectId: string,
+    opts: {
+      llm_provider?: string;
+      research_provider?: string;
+      tts_provider?: string;
+      video_provider?: string;
+      auto_approve_checkpoints?: boolean;
+      force_stages?: string[];
+    }
+  ) =>
+    request<{
+      job_id: string;
+      completed_stages: string[];
+      current_stage: string;
+      stopped_for_approval: boolean;
+      video_output_id: string | null;
+    }>(`/projects/${projectId}/pipeline/run`, {
+      method: 'POST',
+      body: JSON.stringify(opts),
+    }),
+  getReports: (projectId: string) =>
+    request<{
+      quality_review: Record<string, unknown> | null;
+      final_quality_report: Record<string, unknown> | null;
+      cost_report: Record<string, unknown> | null;
+      youtube_metadata: Record<string, unknown> | null;
+      licenses: Array<Record<string, unknown>> | null;
+      video_outputs: Array<Record<string, unknown>>;
+    }>(`/projects/${projectId}/reports`),
+  listResearch: (projectId: string) =>
+    request<Array<{ id: string; summary: string; facts: Array<{ statement: string; source_url: string }>; approval_status: string }>>(`/projects/${projectId}/research`),
+  listScripts: (projectId: string) =>
+    request<Array<{ id: string; version: number; word_count: number; estimated_duration_sec: number; is_mock: boolean; sections: Array<{ section_number: number; title: string; narration: string }> }>>(`/projects/${projectId}/scripts`),
+  listStoryboards: (projectId: string) =>
+    request<Array<{ id: string; version: number; scenes: Array<{ id: string; scene_number: number; duration_sec: number; overlay_text: string; narration_text: string; animation_spec: Record<string, unknown> }> }>>(`/projects/${projectId}/storyboards`),
+  listSubtitles: (projectId: string) =>
+    request<Array<{ id: string; language: string; format: string; sync_status: string; file_path: string }>>(`/projects/${projectId}/subtitles`),
+  previewSubtitle: (subtitleId: string) =>
+    request<{ id: string; content: string; format: string; language: string }>(`/subtitles/${subtitleId}/preview`),
 };

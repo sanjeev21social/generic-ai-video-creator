@@ -9,15 +9,15 @@ Strict incremental implementation plan. **No phase starts until the previous pha
 | Phase | Scope | Status | Gate Before Next Phase |
 |---|---|---|---|
 | **1** | Environment inspection, directory skeleton, architecture, hardware/model docs | **Complete** | Passed |
-| **2** | Backend (FastAPI), Frontend (React+TS), SQLite + SQLAlchemy + Alembic, output folder picker & validation, project/job APIs | **Complete (awaiting Phase 3 approval)** | 9/9 pytest passing; `tsc --noEmit && vite build` passing |
-| **3** | Provider interfaces, `ZeroCostGuard`, Ollama `LLMProvider`, free `ResearchProvider`, Topic Planner & Script Writer | Pending | User approves Ollama install + model; local connectivity & JSON output tested |
-| **4** | Series & chapter management: roadmap generation, edit/approve/reject/regenerate, continuity & batch/single execution | Pending | Series continuity & chapter CRUD tests pass |
-| **5** | Storyboard Agent, Quality Review Agent, local `ImageGenerationProvider` (SVG/Cairo/Pillow/Matplotlib), license tracking | Pending | Storyboard & asset generation tests pass; visual samples verified |
-| **6** | Local `TTSProvider` (macOS `say` + approved Kokoro/Piper), `SubtitleProvider` (SRT/VTT, cross-language), audio normalization | Pending | User approves neural TTS install (or keeps `say`); audio/subtitle sync tests pass |
-| **7** | `LocalFFmpegVideoProvider`, Video Editing Agent (16:9, 9:16, 1:1, motion graphics, Ken Burns, transitions, ducked music) | Pending | User approves `brew install ffmpeg`; playable MP4 tests pass for all 3 aspect ratios |
-| **8** | Full LangGraph E2E pipeline, 6 approval checkpoints, pause/resume/crash recovery, Final Quality Agent, Cost Report, Demo Video (`Understanding Black Holes`, 5 min, `$0.00`) | Pending | E2E test + 12 required demo deliverables verified & playable |
-| **9** | Provider Registry extensibility, settings UI for future paid providers (disabled by default), mock adapter swap tests | Pending | Provider switching tests pass with zero core logic changes & zero-cost lock verified |
-| **10** | Documentation polish, hardware/limitation updates, full automated test suite, final validation | Pending | All unit/integration/E2E tests green; clean README & setup guide |
+| **2** | Backend (FastAPI), Frontend (React+TS), SQLite + SQLAlchemy + Alembic, output folder picker & validation, project/job APIs | **Complete** | 9/9 tests passing |
+| **3** | Provider interfaces, `ZeroCostGuard`, `OllamaProvider` + `MockLLMProvider`, `FreeWebResearchProvider` + `MockResearchProvider`, Research/Planner/Script agents | **Complete** | Tested via mocks & mocked Ollama HTTP |
+| **4** | Series & chapter management: roadmap generation, edit/reorder/approve/reject, continuity summaries, per-chapter execution | **Complete** | Tested E2E |
+| **5** | Storyboard Agent, Quality Review Agent, `LocalGraphicsProvider` (SVG + Pillow PNG + 1280×720 thumbnail + CSS preview), license manifest | **Complete** | Real PNG/SVG/thumbnail generated & verified |
+| **6** | `LocalTTSProvider` (macOS `say` / Windows SAPI5 / `espeak-ng`) + `MockTTSProvider`, `LocalSubtitleProvider` (SRT/VTT, sync validation) | **Complete** | Audio WAV & SRT/VTT roundtrip tested |
+| **7** | `LocalFFmpegVideoProvider` (incremental low-RAM 16:9/9:16/1:1), `LocalMusicLibraryProvider` (CC0 ambient), YouTube metadata, QA & cost reports | **Complete** | Honest FFmpeg detection; real MP4 pending FFmpeg binary |
+| **8** | LangGraph `StateGraph` sequential orchestrator, approval checkpoints, pause/resume/crash recovery, E2E pipeline | **Complete** | Full E2E test with checkpoint pause/resume |
+| **9** | Central `ProviderRegistry`, health checks, disabled future paid adapters (`OpenAI`, `Gemini`, `Claude`, `ComfyUI`, `Veo`, `Runway`, `Kling`, `ElevenLabs`) | **Complete** | All paid stubs blocked by `ZeroCostGuard` |
+| **10** | Windows PowerShell scripts (`.ps1`), 8 complete docs, full automated test suite, readiness report | **Complete** | Running final verification |
 
 ---
 

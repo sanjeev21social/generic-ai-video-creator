@@ -1,10 +1,4 @@
-import {
-  CheckCircle2,
-  FolderOpen,
-  Play,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react';
+import { CheckCircle2, FolderOpen, Play, ShieldCheck, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../services/api';
@@ -15,19 +9,33 @@ export function ProjectDetailsPage() {
   const navigate = useNavigate();
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
-  const [tab, setTab] = useState<'overview' | 'folders' | 'jobs' | 'pipeline'>('overview');
+  const [research, setResearch] = useState<Array<{ id: string; summary: string; facts: Array<{ statement: string; source_url: string }> }>>([]);
+  const [scripts, setScripts] = useState<Array<{ id: string; version: number; word_count: number; estimated_duration_sec: number; is_mock: boolean; sections: Array<{ section_number: number; title: string; narration: string }> }>>([]);
+  const [storyboards, setStoryboards] = useState<Array<{ id: string; version: number; scenes: Array<{ id: string; scene_number: number; duration_sec: number; overlay_text: string; animation_spec: Record<string, unknown> }> }>>([]);
+  const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null } | null>(null);
+  const [tab, setTab] = useState<'overview' | 'folders' | 'research' | 'script' | 'storyboard' | 'reports' | 'jobs'>('overview');
+  const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('mock');
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [proj, projJobs] = await Promise.all([
+      const [proj, projJobs, resDocs, scrList, sbList, rep] = await Promise.all([
         api.getProject(id),
         api.listProjectJobs(id),
+        api.listResearch(id),
+        api.listScripts(id),
+        api.listStoryboards(id),
+        api.getReports(id),
       ]);
       setProject(proj);
       setJobs(projJobs);
+      setResearch(resDocs);
+      setScripts(scrList);
+      setStoryboards(sbList);
+      setReports(rep);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load project.');
     }
@@ -37,18 +45,25 @@ export function ProjectDetailsPage() {
     load();
   }, [load]);
 
-  const handleQueueJob = async () => {
+  const handleRunPipeline = async () => {
     if (!id) return;
+    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await api.createProjectJob(id, 'research');
-      setMessage(
-        'Generation job queued and persisted with confirmed output folder. Automated agent execution starts in Phase 3+.'
-      );
+      const result = await api.runPipeline(id, {
+        llm_provider: llmMode,
+        research_provider: llmMode === 'mock' ? 'mock' : 'free_web',
+        tts_provider: 'local',
+        video_provider: 'local_ffmpeg',
+        auto_approve_checkpoints: true,
+      });
+      setMessage(`Pipeline executed stages: ${result.completed_stages.join(' → ')}.`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to queue job.');
+      setError(err instanceof Error ? err.message : 'Pipeline failed.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -67,35 +82,38 @@ export function ProjectDetailsPage() {
       </div>
     );
   }
-
-  if (!project) {
-    return <div className="text-sm text-slate-400">Loading project...</div>;
-  }
+  if (!project) return <div className="text-sm text-slate-400">Loading project...</div>;
 
   const tabs = [
     { id: 'overview', label: 'Overview' },
-    { id: 'folders', label: `Output Folders (${project.directory_tree.length})` },
+    { id: 'folders', label: `Folders (${project.directory_tree.length})` },
+    { id: 'research', label: `Research (${research.length})` },
+    { id: 'script', label: `Script (${scripts.length})` },
+    { id: 'storyboard', label: `Storyboard (${storyboards.length})` },
+    { id: 'reports', label: 'Reports & Metadata' },
     { id: 'jobs', label: `Jobs (${jobs.length})` },
-    { id: 'pipeline', label: 'Pipeline Stages' },
   ] as const;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-2xl font-bold tracking-tight text-white">{project.name}</h2>
             <span className="badge-free">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              ${project.budget_usd.toFixed(2)}
+              <ShieldCheck className="h-3.5 w-3.5" />${project.budget_usd.toFixed(2)}
             </span>
           </div>
           <p className="text-sm text-slate-400 mt-1">{project.topic}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={handleQueueJob} className="btn-primary">
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={llmMode} onChange={(e) => setLlmMode(e.target.value as 'mock' | 'ollama')} className="text-xs">
+            <option value="mock">Mock LLM (Dev / Offline)</option>
+            <option value="ollama">Ollama (Local AI)</option>
+          </select>
+          <button type="button" onClick={handleRunPipeline} disabled={busy} className="btn-primary">
             <Play className="h-4 w-4" />
-            Queue Job
+            {busy ? 'Running Pipeline...' : 'Run Zero-Cost Pipeline'}
           </button>
           <button type="button" onClick={handleDelete} className="btn-danger py-2">
             <Trash2 className="h-4 w-4" />
@@ -115,16 +133,14 @@ export function ProjectDetailsPage() {
         </div>
       )}
 
-      <div className="flex gap-1 border-b border-slate-800">
+      <div className="flex flex-wrap gap-1 border-b border-slate-800">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-              tab === t.id
-                ? 'border-indigo-500 text-indigo-300'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+            className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
+              tab === t.id ? 'border-indigo-500 text-indigo-300' : 'border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             {t.label}
@@ -134,37 +150,27 @@ export function ProjectDetailsPage() {
 
       {tab === 'overview' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="card space-y-2.5 text-sm">
+          <div className="card space-y-2 text-sm">
             <h3 className="font-semibold text-white mb-2">Configuration</h3>
             <Row label="Category" value={project.category} />
             <Row label="Video Type" value={project.video_type} />
-            <Row label="Target Duration" value={`${Math.round(project.duration_target_sec / 60)} min`} />
+            <Row label="Duration" value={`${Math.round(project.duration_target_sec / 60)} min`} />
             <Row label="Language" value={project.language} />
-            <Row label="Subtitle Language" value={project.subtitle_language} />
+            <Row label="Subtitles" value={project.subtitle_language} />
             <Row label="Audience" value={project.audience} />
             <Row label="Visual Style" value={project.visual_style} />
             <Row label="Aspect Ratio" value={project.aspect_ratio} />
-            <Row label="Narration Voice" value={project.narration_voice || 'Auto local'} />
-            <Row label="Accent" value={project.accent || 'Default'} />
-            <Row label="Background Music" value={project.music_enabled ? (project.music_track_id || 'Enabled') : 'Disabled'} />
+            <Row label="Voice" value={project.narration_voice || 'Auto local'} />
           </div>
           <div className="card space-y-3 text-sm">
-            <h3 className="font-semibold text-white">Output Location</h3>
+            <h3 className="font-semibold text-white">Confirmed Output Folder</h3>
             <div className="rounded-lg bg-slate-950 border border-slate-800 p-3 font-mono text-xs text-slate-300 break-all">
               {project.output_dir}
             </div>
             <div className="flex items-center gap-2 text-xs text-emerald-300">
               <CheckCircle2 className="h-4 w-4" />
-              Confirmed & persisted for crash recovery
+              Persisted for crash recovery & incremental rendering
             </div>
-            {project.additional_instructions && (
-              <div className="pt-2">
-                <h4 className="text-xs font-medium text-slate-400 mb-1">Additional Instructions</h4>
-                <p className="text-xs text-slate-300 whitespace-pre-wrap">
-                  {project.additional_instructions}
-                </p>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -172,10 +178,7 @@ export function ProjectDetailsPage() {
       {tab === 'folders' && (
         <div className="card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {project.directory_tree.map((d) => (
-            <div
-              key={d.name}
-              className="rounded-lg border border-slate-800 bg-slate-950 p-3 flex items-center justify-between"
-            >
+            <div key={d.name} className="rounded-lg border border-slate-800 bg-slate-950 p-3 flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
                 <FolderOpen className="h-4 w-4 text-indigo-400 shrink-0" />
                 <div className="min-w-0">
@@ -183,13 +186,7 @@ export function ProjectDetailsPage() {
                   <div className="text-[11px] text-slate-500">{d.file_count} files</div>
                 </div>
               </div>
-              <span
-                className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                  d.exists
-                    ? 'bg-emerald-500/15 text-emerald-300'
-                    : 'bg-rose-500/15 text-rose-300'
-                }`}
-              >
+              <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${d.exists ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}`}>
                 {d.exists ? 'Ready' : 'Missing'}
               </span>
             </div>
@@ -197,61 +194,99 @@ export function ProjectDetailsPage() {
         </div>
       )}
 
-      {tab === 'jobs' && (
-        <div className="card space-y-3">
-          {jobs.length === 0 ? (
-            <p className="text-sm text-slate-400">
-              No jobs queued yet. Click &ldquo;Queue Job&rdquo; to test output-folder validation and
-              job persistence.
-            </p>
+      {tab === 'research' && (
+        <div className="card space-y-4 text-sm">
+          {research.length === 0 ? (
+            <p className="text-slate-400 text-xs">No research yet. Click &ldquo;Run Zero-Cost Pipeline&rdquo; above.</p>
           ) : (
-            <div className="space-y-2">
-              {jobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="rounded-lg border border-slate-800 bg-slate-950 p-3 flex items-center justify-between text-sm"
-                >
-                  <div>
-                    <div className="font-mono text-xs text-slate-400">{job.id}</div>
-                    <div className="text-slate-200 mt-0.5">
-                      Stage: <span className="font-medium">{job.current_stage}</span> · Agent:{' '}
-                      <span className="text-slate-400">{job.current_agent}</span>
-                    </div>
-                  </div>
-                  <Link to="/monitor" className="text-xs text-indigo-400 hover:text-indigo-300">
-                    {job.status} →
-                  </Link>
-                </div>
-              ))}
-            </div>
+            research.map((doc) => (
+              <div key={doc.id} className="space-y-2">
+                <p className="text-slate-200">{doc.summary}</p>
+                <ul className="list-disc pl-5 text-xs text-slate-400 space-y-1">
+                  {doc.facts.map((f, i) => (
+                    <li key={i}>{f.statement}</li>
+                  ))}
+                </ul>
+              </div>
+            ))
           )}
         </div>
       )}
 
-      {tab === 'pipeline' && (
-        <div className="card space-y-3 text-sm">
-          <p className="text-xs text-slate-400">
-            In Phase 2, database tables and folder structure are live. AI agent stages come online
-            incrementally across Phases 3–8:
-          </p>
-          {[
-            ['Research & Topic Planner (Ollama)', 'Phase 3'],
-            ['Chapter Roadmap & Continuity', 'Phase 4'],
-            ['Script Writer, Storyboard & Local Graphics', 'Phase 3–5'],
-            ['Local TTS Narration & SRT/VTT Subtitles', 'Phase 6'],
-            ['FFmpeg Motion Rendering (16:9 / 9:16 / 1:1)', 'Phase 7'],
-            ['LangGraph Approval Checkpoints & Final QA', 'Phase 8'],
-          ].map(([label, phase]) => (
-            <div
-              key={label}
-              className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-            >
-              <span className="text-slate-200">{label}</span>
-              <span className="text-xs rounded-full bg-slate-800 px-2.5 py-0.5 text-slate-400">
-                {phase}
-              </span>
-            </div>
-          ))}
+      {tab === 'script' && (
+        <div className="card space-y-4">
+          {scripts.length === 0 ? (
+            <p className="text-slate-400 text-xs">No script generated yet.</p>
+          ) : (
+            scripts.slice(0, 1).map((s) => (
+              <div key={s.id} className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Version {s.version} · {s.word_count} words · ~{Math.round(s.estimated_duration_sec / 60)} min</span>
+                  {s.is_mock && <span className="badge-paid">MOCK LLM OUTPUT</span>}
+                </div>
+                {s.sections.map((sec) => (
+                  <div key={sec.section_number} className="rounded-lg bg-slate-950 border border-slate-800 p-3 space-y-1">
+                    <div className="text-xs font-semibold text-indigo-300">{sec.section_number}. {sec.title}</div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{sec.narration}</p>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'storyboard' && (
+        <div className="card space-y-3">
+          {storyboards.length === 0 ? (
+            <p className="text-slate-400 text-xs">No storyboard generated yet.</p>
+          ) : (
+            storyboards[0].scenes.map((sc) => (
+              <div key={sc.id} className="rounded-lg bg-slate-950 border border-slate-800 p-3 flex justify-between gap-4 text-xs">
+                <div>
+                  <div className="font-semibold text-white">Scene {sc.scene_number}: {sc.overlay_text}</div>
+                  <div className="text-slate-400 mt-1">
+                    Motion: {String(sc.animation_spec.motion_effect || 'zoom_in')} · Transition: {String(sc.animation_spec.transition || 'fade')}
+                  </div>
+                </div>
+                <span className="text-indigo-300 font-mono shrink-0">{sc.duration_sec}s</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'reports' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="card space-y-2">
+            <h3 className="text-sm font-semibold text-white">Final Quality Report</h3>
+            <pre className="text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-3 overflow-x-auto text-slate-300">
+              {JSON.stringify(reports?.final_quality_report || { status: 'Not generated yet' }, null, 2)}
+            </pre>
+          </div>
+          <div className="card space-y-2">
+            <h3 className="text-sm font-semibold text-white">Cost Report & YouTube Metadata</h3>
+            <pre className="text-[11px] bg-slate-950 border border-slate-800 rounded-lg p-3 overflow-x-auto text-slate-300 max-h-80">
+              {JSON.stringify({ cost: reports?.cost_report, youtube: reports?.youtube_metadata }, null, 2)}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {tab === 'jobs' && (
+        <div className="card space-y-2">
+          {jobs.length === 0 ? (
+            <p className="text-xs text-slate-400">No jobs yet.</p>
+          ) : (
+            jobs.map((job) => (
+              <div key={job.id} className="rounded-lg border border-slate-800 bg-slate-950 p-3 flex items-center justify-between text-xs">
+                <div>
+                  <span className="font-mono text-slate-400">{job.id.slice(0, 8)}</span> · {job.current_stage} ({job.progress_pct}%)
+                </div>
+                <Link to="/monitor" className="text-indigo-400 hover:text-indigo-300 capitalize">{job.status} →</Link>
+              </div>
+            ))
+          )}
         </div>
       )}
     </div>

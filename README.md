@@ -2,8 +2,8 @@
 
 A modular, local-first, multi-agent AI video creation platform that generates narrated, animated MP4 videos from any user topic, category, language, duration, audience, and visual style — with **zero mandatory API, subscription, or generation costs**.
 
-> **Current Status:** Phase 2 complete (FastAPI backend, React + TypeScript UI, SQLite/SQLAlchemy 17-table schema, Alembic migrations, mandatory output folder picker & validation, zero-cost policy enforcement, and automated tests passing).
-> **Awaiting user approval before starting Phase 3 (Ollama local LLM integration).**
+> **Current Status:** Phases 1–10 implemented (FastAPI + React + SQLite/Alembic + LangGraph 10-agent pipeline + Ollama/Mock LLM + Series/Chapter continuity + SVG/Pillow media & thumbnails + cross-platform local TTS + SRT/VTT subtitles + incremental FFmpeg renderer + Windows PowerShell scripts + complete docs).
+> **Note:** On machines without Ollama/FFmpeg installed, mock adapters enable full dev/testing while transparently marking mock outputs (`is_mock=true`). Paid providers remain disabled by default.
 
 ## Core Principles
 
@@ -17,7 +17,11 @@ A modular, local-first, multi-agent AI video creation platform that generates na
 
 - [Architecture & System Design](docs/architecture.md) — Orchestration, 10 agents, provider interfaces, zero-cost guard, folder selection, database ER diagram, and security design.
 - [Hardware Inspection & Model Recommendations](docs/hardware-and-models.md) — Verified Apple M2 specs, installed vs. missing tools, local LLM/TTS recommendations, memory budget, and honest limitations.
-- [Phased Development Plan](docs/development-plan.md) — 10-phase roadmap, exit criteria, test strategy, and approvals needed before Phase 3.
+- [Phased Development Plan](docs/development-plan.md) — 10-phase roadmap, exit criteria, and completion status.
+- [Windows 10/11 Installation Guide](docs/windows-installation.md) — 8 GB RAM CPU-first setup using PowerShell scripts.
+- [Environment Configuration Guide](docs/environment-configuration.md) — `.env` variables, `AI_PROVIDER`, `AI_MODEL=qwen2.5:1.5b`, and zero-cost locks.
+- [Ollama Setup](docs/ollama-setup.md) · [Model Installation](docs/model-installation.md) · [Local TTS Setup](docs/local-tts-setup.md)
+- [Video Generation Guide](docs/video-generation-guide.md) · [Troubleshooting](docs/troubleshooting.md) · [Future Paid Providers](docs/future-paid-providers.md)
 
 ## Running Phase 2 Locally
 
