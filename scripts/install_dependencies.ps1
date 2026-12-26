@@ -12,6 +12,12 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+# Detect copied macOS/Linux .venv and recreate cleanly for Windows
+if ((Test-Path ".venv") -and -not (Test-Path ".venv\Scripts\python.exe")) {
+    Write-Host "Detected non-Windows .venv (probably copied from macOS/Linux). Recreating for Windows..." -ForegroundColor Yellow
+    Remove-Item -Recurse -Force ".venv"
+}
+
 # Create virtual environment
 if (-not (Test-Path ".venv")) {
     Write-Host "Creating Python virtual environment (.venv)..."
@@ -38,5 +44,5 @@ Write-Host "Next steps:"
 Write-Host "  1. Run: .\scripts\check_environment.ps1"
 Write-Host "  2. Manually install FFmpeg if missing: winget install Gyan.FFmpeg"
 Write-Host "  3. Manually install Ollama + model if desired: winget install Ollama.Ollama ; ollama pull qwen2.5:1.5b"
-Write-Host "  4. Start backend:  .\scripts\start_backend.ps1"
-Write-Host "  5. Start frontend: .\scripts\start_frontend.ps1"
+Write-Host "  4. Launch both backend + frontend: .\scripts\start_app.ps1"
+Write-Host "     (Or separately: .\scripts\start_backend.ps1 and .\scripts\start_frontend.ps1)"

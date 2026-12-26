@@ -23,6 +23,20 @@ QUALITY_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
+def escape_ffmpeg_filter_path(path: Path) -> str:
+    """Escape a filesystem path (including Windows drive colons/backslashes) for FFmpeg filters."""
+    posix = path.resolve().as_posix()
+    posix = posix.replace("\\", "/")
+    posix = posix.replace(":", "\\:")
+    posix = posix.replace("'", "\\'")
+    return posix
+
+
+def escape_concat_path(path: Path) -> str:
+    """Escape a filesystem path for FFmpeg concat demuxer list files."""
+    return path.resolve().as_posix().replace("'", "'\\''")
+
+
 def target_dimensions(aspect_ratio: str, quality_preset: str = "draft_720p_cpu") -> tuple[int, int, int]:
     p = QUALITY_PRESETS.get(quality_preset, QUALITY_PRESETS["draft_720p_cpu"])
     if aspect_ratio == "9:16":
@@ -181,7 +195,7 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
 
         concat_list = temp_dir / "concat.txt"
         concat_list.write_text(
-            "\n".join(f"file '{p.resolve().as_posix()}'" for p in clip_paths), encoding="utf-8"
+            "\n".join(f"file '{escape_concat_path(p)}'" for p in clip_paths), encoding="utf-8"
         )
         silent_video = temp_dir / "video_only.mp4"
         subprocess.run(
@@ -220,7 +234,7 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
         mux_cmd.extend(audio_map or ["-map", "0:v"])
 
         if subtitle_path and subtitle_path.exists() and burn_subtitles:
-            esc = subtitle_path.resolve().as_posix().replace(":", "\\:")
+            esc = escape_ffmpeg_filter_path(subtitle_path)
             mux_cmd.extend(["-vf", f"subtitles='{esc}'", "-c:v", "libx264", "-preset", preset_cfg["preset"]])
         else:
             mux_cmd.extend(["-c:v", "copy"])
@@ -231,9 +245,16 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
 
         subprocess.run(mux_cmd, check=True, capture_output=True, text=True, timeout=600)
 
-        # Clean up intermediate concat video to save disk space
+        # Clean up intermediate clip & concat files to conserve disk space on 8 GB laptops
+        for clip in clip_paths:
+            clip.unlink(missing_ok=True)
         silent_video.unlink(missing_ok=True)
         concat_list.unlink(missing_ok=True)
+        try:
+            if temp_dir.exists() and not any(temp_dir.iterdir()):
+                temp_dir.rmdir()
+        except OSError:
+            pass
 
         probe = self.probe_video(output_path)
         return RenderResult(

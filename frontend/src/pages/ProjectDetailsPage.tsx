@@ -14,7 +14,10 @@ export function ProjectDetailsPage() {
   const [storyboards, setStoryboards] = useState<Array<{ id: string; version: number; scenes: Array<{ id: string; scene_number: number; duration_sec: number; overlay_text: string; animation_spec: Record<string, unknown> }> }>>([]);
   const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null } | null>(null);
   const [tab, setTab] = useState<'overview' | 'folders' | 'research' | 'script' | 'storyboard' | 'reports' | 'jobs'>('overview');
-  const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('mock');
+  const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('ollama');
+  const [ttsMode, setTtsMode] = useState<'local' | 'mock'>('local');
+  const [qualityPreset, setQualityPreset] = useState<'lightweight_480p' | 'draft_720p_cpu' | 'standard_1080p'>('draft_720p_cpu');
+  const [autoApprove, setAutoApprove] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,11 +57,16 @@ export function ProjectDetailsPage() {
       const result = await api.runPipeline(id, {
         llm_provider: llmMode,
         research_provider: llmMode === 'mock' ? 'mock' : 'free_web',
-        tts_provider: 'local',
+        tts_provider: ttsMode,
         video_provider: 'local_ffmpeg',
-        auto_approve_checkpoints: true,
+        quality_preset: qualityPreset,
+        auto_approve_checkpoints: autoApprove,
       });
-      setMessage(`Pipeline executed stages: ${result.completed_stages.join(' → ')}.`);
+      setMessage(
+        result.stopped_for_approval
+          ? `Paused at approval checkpoint after: ${result.completed_stages.join(' → ')}. Review outputs, then continue.`
+          : `Pipeline executed stages: ${result.completed_stages.join(' → ')}.`
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pipeline failed.');
@@ -107,10 +115,33 @@ export function ProjectDetailsPage() {
           <p className="text-sm text-slate-400 mt-1">{project.topic}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select value={llmMode} onChange={(e) => setLlmMode(e.target.value as 'mock' | 'ollama')} className="text-xs">
-            <option value="mock">Mock LLM (Dev / Offline)</option>
+          <select value={llmMode} onChange={(e) => setLlmMode(e.target.value as 'mock' | 'ollama')} className="text-xs" title="LLM provider">
             <option value="ollama">Ollama (Local AI)</option>
+            <option value="mock">Mock LLM (Offline Dev)</option>
           </select>
+          <select value={ttsMode} onChange={(e) => setTtsMode(e.target.value as 'local' | 'mock')} className="text-xs" title="Narration TTS provider">
+            <option value="local">Local TTS (OS Voices)</option>
+            <option value="mock">Mock TTS (Silent WAV)</option>
+          </select>
+          <select
+            value={qualityPreset}
+            onChange={(e) => setQualityPreset(e.target.value as 'lightweight_480p' | 'draft_720p_cpu' | 'standard_1080p')}
+            className="text-xs"
+            title="Video rendering quality"
+          >
+            <option value="lightweight_480p">480p Fast CPU</option>
+            <option value="draft_720p_cpu">720p Balanced CPU</option>
+            <option value="standard_1080p">1080p Standard</option>
+          </select>
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2">
+            <input
+              type="checkbox"
+              checked={autoApprove}
+              onChange={(e) => setAutoApprove(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+            />
+            Auto-approve
+          </label>
           <button type="button" onClick={handleRunPipeline} disabled={busy} className="btn-primary">
             <Play className="h-4 w-4" />
             {busy ? 'Running Pipeline...' : 'Run Zero-Cost Pipeline'}

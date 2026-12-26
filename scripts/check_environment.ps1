@@ -1,4 +1,4 @@
-﻿# Check Windows 10/11 Environment for Generic AI Video Creation Agent
+# Check Windows 10/11 Environment for Generic AI Video Creation Agent
 param()
 $ErrorActionPreference = "Continue"
 

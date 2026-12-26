@@ -68,35 +68,76 @@ class LocalFilesystemStorageProvider(StorageProvider):
     """Local filesystem storage provider with traversal and writability guards."""
 
     def select_directory_native(self, initial_dir: str | None = None) -> str | None:
-        """Use macOS native `osascript` folder chooser safely without shell strings."""
-        if platform.system() != "Darwin":
-            return None
+        """Open a native OS folder chooser on macOS (`osascript`) or Windows (WinForms)."""
+        system = platform.system()
+        if system == "Darwin":
+            default_clause = ""
+            if initial_dir:
+                candidate = Path(initial_dir).expanduser()
+                if candidate.exists() and candidate.is_dir():
+                    escaped = str(candidate).replace("\\", "\\\\").replace('"', '\\"')
+                    default_clause = f' default location POSIX file "{escaped}"'
 
-        default_clause = ""
-        if initial_dir:
-            candidate = Path(initial_dir).expanduser()
-            if candidate.exists() and candidate.is_dir():
-                escaped = str(candidate).replace("\\", "\\\\").replace('"', '\\"')
-                default_clause = f' default location POSIX file "{escaped}"'
-
-        script = f'POSIX path of (choose folder with prompt "Select Output Folder for Video Project"{default_clause})'
-        try:
-            result = subprocess.run(
-                ["osascript", "-e", script],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
+            script = (
+                'POSIX path of (choose folder with prompt '
+                f'"Select Output Folder for Video Project"{default_clause})'
             )
-        except (OSError, subprocess.SubprocessError):
-            return None
+            try:
+                result = subprocess.run(
+                    ["osascript", "-e", script],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return None
 
-        if result.returncode != 0:
-            return None
-        chosen = result.stdout.strip()
-        if not chosen:
-            return None
-        return str(Path(chosen).expanduser().resolve())
+            if result.returncode != 0:
+                return None
+            chosen = result.stdout.strip()
+            if not chosen:
+                return None
+            return str(Path(chosen).expanduser().resolve())
+
+        if system == "Windows":
+            init_path = ""
+            if initial_dir:
+                candidate = Path(initial_dir).expanduser()
+                if candidate.exists() and candidate.is_dir():
+                    init_path = str(candidate.resolve()).replace("'", "''")
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                "$dlg.Description = 'Select Output Folder for Video Project'; "
+                "$dlg.ShowNewFolderButton = $true; "
+                + (f"$dlg.SelectedPath = '{init_path}'; " if init_path else "")
+                + "$top = New-Object System.Windows.Forms.Form; $top.TopMost = $true; "
+                "if ($dlg.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) { "
+                "Write-Output $dlg.SelectedPath }; "
+                "$top.Dispose(); $dlg.Dispose();"
+            )
+            try:
+                result = subprocess.run(
+                    ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=120,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                return None
+
+            if result.returncode != 0:
+                return None
+            chosen = result.stdout.strip()
+            if not chosen:
+                return None
+            return str(Path(chosen).expanduser().resolve())
+
+        return None
 
     def browse_directory(self, path: str | None = None) -> dict[str, Any]:
         """Safely list child directories for the in-app directory picker fallback."""

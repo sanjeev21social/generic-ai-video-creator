@@ -171,6 +171,23 @@ export const api = {
     }),
   updateChapter: (chapterId: string, patch: Record<string, unknown>) =>
     request(`/chapters/${chapterId}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteChapter: (chapterId: string) =>
+    request<void>(`/chapters/${chapterId}`, { method: 'DELETE' }),
+  generateChapter: (
+    chapterId: string,
+    opts: {
+      llm_provider?: string;
+      research_provider?: string;
+      tts_provider?: string;
+      video_provider?: string;
+      quality_preset?: string;
+      auto_approve_checkpoints?: boolean;
+    }
+  ) =>
+    request<{ chapter_id: string; job_id: string; completed_stages: string[] }>(
+      `/chapters/${chapterId}/generate`,
+      { method: 'POST', body: JSON.stringify(opts) }
+    ),
   approveChapter: (chapterId: string, status: 'approved' | 'rejected' | 'pending') =>
     request(`/chapters/${chapterId}/approval`, { method: 'POST', body: JSON.stringify({ status }) }),
   approveAllChapters: (seriesId: string) =>
@@ -182,6 +199,7 @@ export const api = {
       research_provider?: string;
       tts_provider?: string;
       video_provider?: string;
+      quality_preset?: string;
       auto_approve_checkpoints?: boolean;
       force_stages?: string[];
     }

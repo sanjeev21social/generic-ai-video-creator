@@ -128,7 +128,16 @@ export function SettingsPage() {
       </section>
 
       <section className="card space-y-4">
-        <h3 className="text-sm font-semibold text-white">Live Provider Health Checks</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-white">Live Provider Health Checks</h3>
+          <button
+            type="button"
+            className="btn-secondary text-xs px-3 py-1"
+            onClick={() => api.providersHealth().then(setHealth).catch(() => undefined)}
+          >
+            Refresh Health
+          </button>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {health.map((h) => (
             <div

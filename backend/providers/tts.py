@@ -119,7 +119,7 @@ class LocalTTSProvider(TTSProvider):
         self.system = platform.system()
 
     def list_voices(self, language: str | None = None) -> list[dict[str, Any]]:
-        if self.system == "Darwin":
+        if self.system in {"Darwin", "Windows"}:
             voices = discover_local_voices()
             if language:
                 prefix = language.strip().lower()[:2]
@@ -240,21 +240,50 @@ class LocalTTSProvider(TTSProvider):
             )
 
         if self.system == "Windows" and shutil.which("powershell"):
-            safe_text = clean_text.replace("'", "''")
-            safe_out = str(output_path).replace("'", "''")
+            # Write text to a UTF-8 temp file so quotes, newlines, and non-ASCII text never break PowerShell
+            text_file = output_path.with_suffix(".tmp.txt")
+            text_file.write_text(clean_text, encoding="utf-8")
+            safe_txt = str(text_file.resolve()).replace("'", "''")
+            safe_out = str(output_path.resolve()).replace("'", "''")
+            safe_voice = voice_id.replace("'", "''")
             ps = (
                 "Add-Type -AssemblyName System.Speech; "
                 "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                + (f"try {{ $s.SelectVoice('{voice_id}') }} catch {{}}; " if voice_id else "")
-                + f"$s.SetOutputToWaveFile('{safe_out}'); "
-                f"$s.Speak('{safe_text}'); "
+                + (
+                    f"try {{ $s.SelectVoice('{safe_voice}') }} catch {{ Write-Warning 'Voice not found, using default' }}; "
+                    if safe_voice
+                    else ""
+                )
+                + f"$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo("
+                f"{self.sample_rate}, "
+                "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, "
+                "[System.Speech.AudioFormat.AudioChannel]::Mono); "
+                f"$s.SetOutputToWaveFile('{safe_out}', $fmt); "
+                f"$t = [System.IO.File]::ReadAllText('{safe_txt}', [System.Text.Encoding]::UTF8); "
+                "$s.Speak($t); "
+                "$s.SetOutputToNull(); "
                 "$s.Dispose();"
             )
-            subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, timeout=180)
+            try:
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", ps],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+            finally:
+                text_file.unlink(missing_ok=True)
             normalize_wav_peak(output_path)
+            duration = read_wav_duration(output_path)
+            if duration < 0.1:
+                raise RuntimeError(
+                    "Windows SAPI5 produced an empty audio file. Check installed Windows Speech voices "
+                    "in Settings -> Time & Language -> Speech, or use TTS_PROVIDER=mock."
+                )
             return TTSResult(
                 file_path=output_path,
-                duration_sec=read_wav_duration(output_path),
+                duration_sec=duration,
                 sample_rate=self.sample_rate,
                 provider_name="windows_sapi5",
                 voice_id=voice_id or "windows-default",

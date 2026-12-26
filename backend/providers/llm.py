@@ -181,22 +181,45 @@ class OllamaProvider(LLMProvider):
         temperature: float = 0.2,
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
+        """Request strict JSON from Ollama (uses `format: json` + 1 repair retry for 1.5B models)."""
         sys_msg = (
             (system_prompt + "\n" if system_prompt else "")
             + "Respond ONLY with a valid JSON object. Do not include markdown commentary."
         )
-        response = self.generate(
-            prompt=prompt,
-            system_prompt=sys_msg,
-            temperature=temperature,
-            max_tokens=max_tokens,
+        messages = [
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": prompt},
+        ]
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "format": "json",
+            "options": {
+                "num_ctx": self.context_length,
+                "num_predict": max_tokens,
+                "temperature": temperature,
+            },
+        }
+        last_error: Exception | None = None
+        for attempt in range(2):
+            try:
+                data = self._post_chat(payload)
+                raw_text = str(data.get("message", {}).get("content", "")).strip()
+                if not raw_text:
+                    raise ValueError("Empty response from Ollama.")
+                return _extract_json_object(raw_text)
+            except Exception as exc:
+                last_error = exc
+                if attempt == 0:
+                    payload["messages"] = [
+                        {"role": "system", "content": "Return ONLY a single valid JSON object. No extra text."},
+                        {"role": "user", "content": f"Fix and output valid JSON only for this task:\n{prompt}"},
+                    ]
+                    payload["options"]["temperature"] = 0.0
+        raise LLMProviderError(
+            f"Failed to parse valid JSON from Ollama model '{self.model}' after retry: {last_error}"
         )
-        try:
-            return _extract_json_object(response.text)
-        except Exception as exc:
-            raise LLMProviderError(
-                f"Failed to parse valid JSON from Ollama response: {exc}"
-            ) from exc
 
 
 class MockLLMProvider(LLMProvider):
