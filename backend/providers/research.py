@@ -13,6 +13,9 @@ from backend.providers.interfaces import (
 )
 
 
+_WIKI_USER_AGENT = "GenericAIVideoCreator/0.3 (https://localhost; local-educational-app)"
+
+
 def _language_to_wiki_code(language: str) -> str:
     low = language.strip().lower()
     mapping = {
@@ -44,7 +47,7 @@ class FreeWebResearchProvider(ResearchProvider):
 
     def health_check(self) -> ProviderHealth:
         try:
-            with httpx.Client(timeout=5, headers={"User-Agent": "GenericAIVideoCreator/0.3"}) as client:
+            with httpx.Client(timeout=5, headers={"User-Agent": _WIKI_USER_AGENT}) as client:
                 resp = client.get("https://en.wikipedia.org/api/rest_v1/page/summary/Science")
                 ok = resp.status_code == 200
             return ProviderHealth(
@@ -71,7 +74,7 @@ class FreeWebResearchProvider(ResearchProvider):
             f"https://{wiki_lang}.wikipedia.org/w/api.php"
             f"?action=query&list=search&srsearch={quote(topic)}&format=json&srlimit={max_sources}"
         )
-        headers = {"User-Agent": "GenericAIVideoCreator/0.3 (zero-cost educational tool)"}
+        headers = {"User-Agent": _WIKI_USER_AGENT}
         sources: list[ResearchSourceItem] = []
         facts: list[ResearchFact] = []
         summary_parts: list[str] = []

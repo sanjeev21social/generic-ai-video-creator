@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import time
 from typing import Any
 
 from backend.config import get_settings
@@ -96,8 +97,15 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
             "-show_streams",
             str(path),
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=30)
-        if res.returncode != 0:
+        res = None
+        for attempt in range(2):
+            try:
+                res = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=90)
+                break
+            except subprocess.TimeoutExpired:
+                if attempt == 0:
+                    time.sleep(2)
+        if res is None or res.returncode != 0:
             return VideoProbeResult(exists=True, size_bytes=size_bytes)
         data = json.loads(res.stdout or "{}")
         fmt = data.get("format", {})

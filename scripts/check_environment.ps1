@@ -2,7 +2,7 @@
 param()
 $ErrorActionPreference = "Continue"
 
-Write-Host "=== Generic AI Video Creator — Environment Check (Windows) ===" -ForegroundColor Cyan
+Write-Host "=== Generic AI Video Creator - Environment Check (Windows) ===" -ForegroundColor Cyan
 
 # OS & RAM
 $os = Get-CimInstance Win32_OperatingSystem
