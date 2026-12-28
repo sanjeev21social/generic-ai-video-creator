@@ -434,6 +434,7 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
                 audio_label = "1:a"
 
             video_label = "[0:v]"
+            video_map = "0:v"
             reencode_video = False
 
             if with_visual_fx and (can_progress_bar or can_waveform or can_burn):
@@ -449,6 +450,7 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
                     )
                     fc.append(f"{video_label}[wave]overlay={wx}:{wy}:format=auto:eof_action=pass[vwave]")
                     video_label = "[vwave]"
+                    video_map = "[vwave]"
 
                 if can_progress_bar:
                     bar_h = max(5, height // 120)
@@ -457,9 +459,10 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
                         f"color=c=0x38bdf8@0.92:s={width}x{bar_h}:d={dur_safe + 5.0:.2f}:r={fps}[pbar]"
                     )
                     fc.append(
-                        f"{video_label}[pbar]overlay=x='-w+w*min(1\\,t/{dur_safe:.3f})':y=H-h:eof_action=pass:shortest=1[vbar]"
+                        f"{video_label}[pbar]overlay=x='-w+w*(t/{dur_safe:.3f})':y=H-h:eof_action=pass:shortest=1[vbar]"
                     )
                     video_label = "[vbar]"
+                    video_map = "[vbar]"
 
                 if can_burn and burn_target is not None:
                     esc = escape_ffmpeg_filter_path(burn_target)
@@ -468,11 +471,12 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
                     else:
                         fc.append(f"{video_label}subtitles='{esc}'[vsub]")
                     video_label = "[vsub]"
+                    video_map = "[vsub]"
 
             mux_cmd = [self.ffmpeg, "-y", *inputs]
             if fc:
                 mux_cmd.extend(["-filter_complex", ";".join(fc)])
-            mux_cmd.extend(["-map", video_label])
+            mux_cmd.extend(["-map", video_map])
             if audio_label:
                 mux_cmd.extend(["-map", audio_label])
             if reencode_video:
@@ -489,7 +493,9 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
 
         mux_res = _run_mux(with_visual_fx=True)
         if mux_res.returncode != 0:
-            warnings.append("Advanced overlay pass fell back to clean mux for compatibility with this FFmpeg build.")
+            detail = (mux_res.stderr or "").strip().splitlines()
+            tail = " | ".join(detail[-3:])[:260] if detail else f"exit {mux_res.returncode}"
+            warnings.append(f"Advanced overlay pass fell back to clean mux ({tail}).")
             mux_res = _run_mux(with_visual_fx=False)
             if mux_res.returncode != 0:
                 raise subprocess.CalledProcessError(mux_res.returncode, mux_res.args, mux_res.stdout, mux_res.stderr)
