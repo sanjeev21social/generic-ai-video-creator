@@ -78,7 +78,10 @@ export function CreateVideoPage() {
           setOutputDir(res.default_output_dir);
           api
             .validateDir(res.default_output_dir)
-            .then((v) => setOutputValidation(v))
+            .then((v) => {
+              setOutputValidation(v);
+              setOutputConfirmed(v.is_valid);
+            })
             .catch(() => undefined);
         }
       })
@@ -104,14 +107,13 @@ export function CreateVideoPage() {
     Boolean(effectiveCategory) &&
     Boolean(effectiveLanguage) &&
     Boolean(outputValidation?.is_valid) &&
-    outputConfirmed &&
     !submitting;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!outputValidation?.is_valid || !outputConfirmed) {
-      setError('Please select, validate, and confirm an output folder before proceeding.');
+    if (!outputValidation?.is_valid) {
+      setError('Please select a valid writable output folder before proceeding.');
       return;
     }
     setSubmitting(true);

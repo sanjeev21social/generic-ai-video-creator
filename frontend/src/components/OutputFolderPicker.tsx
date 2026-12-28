@@ -8,7 +8,7 @@ import {
   ArrowUp,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 import type { DirectoryBrowseResponse, DirectoryValidation } from '../types/api';
 
@@ -21,7 +21,6 @@ interface OutputFolderPickerProps {
 
 export function OutputFolderPicker({
   value,
-  confirmed,
   validation,
   onChange,
 }: OutputFolderPickerProps) {
@@ -30,8 +29,17 @@ export function OutputFolderPicker({
   const [browseData, setBrowseData] = useState<DirectoryBrowseResponse | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [browserError, setBrowserError] = useState<string | null>(null);
+  const debounceRef = useRef<number | null>(null);
 
-  const validatePath = async (target: string, autoConfirm = false) => {
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
+
+  const validatePath = async (target: string) => {
     const trimmed = target.trim();
     if (!trimmed) {
       onChange('', null, false);
@@ -40,7 +48,7 @@ export function OutputFolderPicker({
     setBusy(true);
     try {
       const result = await api.validateDir(trimmed);
-      onChange(result.path || trimmed, result, autoConfirm && result.is_valid);
+      onChange(result.path || trimmed, result, result.is_valid);
     } catch (err) {
       onChange(
         trimmed,
@@ -60,12 +68,28 @@ export function OutputFolderPicker({
     }
   };
 
+  const handleInputChange = (next: string) => {
+    onChange(next, null, false);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    if (next.trim()) {
+      debounceRef.current = window.setTimeout(() => {
+        validatePath(next);
+      }, 450);
+    }
+  };
+
   const handleNativePick = async () => {
     setBusy(true);
     try {
       const res = await api.selectNativeDir();
-      if (res.selected && res.path && res.validation) {
-        onChange(res.path, res.validation, res.validation.is_valid);
+      if (res.selected && res.path) {
+        if (res.validation) {
+          onChange(res.path, res.validation, res.validation.is_valid);
+        } else {
+          await validatePath(res.path);
+        }
       }
     } catch {
       // Fallback gracefully to in-app browser
@@ -105,17 +129,17 @@ export function OutputFolderPicker({
         <input
           type="text"
           value={value}
-          onChange={(e) => onChange(e.target.value, null, false)}
-          placeholder="/Users/you/Movies/AI-Videos"
+          onChange={(e) => handleInputChange(e.target.value)}
+          placeholder="C:\Users\you\Videos\AI-Videos"
           className="flex-1 font-mono text-xs"
         />
         <button
           type="button"
-          onClick={() => validatePath(value, false)}
+          onClick={() => validatePath(value)}
           disabled={busy || !value.trim()}
           className="btn-secondary shrink-0"
         >
-          Validate
+          {busy ? 'Checking...' : 'Validate'}
         </button>
         <button
           type="button"
@@ -162,20 +186,6 @@ export function OutputFolderPicker({
           </div>
         </div>
       )}
-
-      <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          disabled={!validation?.is_valid}
-          onChange={(e) => onChange(value, validation, e.target.checked)}
-          className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600"
-        />
-        <span>
-          I confirm this output folder for storing all research, scripts, assets, audio,
-          subtitles, reports, and the final MP4 video.
-        </span>
-      </label>
 
       {browserOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
@@ -281,7 +291,7 @@ export function OutputFolderPicker({
                 disabled={!browseData}
                 onClick={async () => {
                   if (!browseData) return;
-                  await validatePath(browseData.current_path, true);
+                  await validatePath(browseData.current_path);
                   setBrowserOpen(false);
                 }}
                 className="btn-primary"
