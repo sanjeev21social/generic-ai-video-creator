@@ -18,6 +18,9 @@ export function ProjectDetailsPage() {
   const [ttsMode, setTtsMode] = useState<'local' | 'mock'>('local');
   const [qualityPreset, setQualityPreset] = useState<'lightweight_480p' | 'draft_720p_cpu' | 'standard_1080p'>('draft_720p_cpu');
   const [autoApprove, setAutoApprove] = useState(true);
+  const [burnSubtitles, setBurnSubtitles] = useState(true);
+  const [enableWebVisuals, setEnableWebVisuals] = useState(true);
+  const [enableWaveform, setEnableWaveform] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +64,9 @@ export function ProjectDetailsPage() {
         video_provider: 'local_ffmpeg',
         quality_preset: qualityPreset,
         auto_approve_checkpoints: autoApprove,
+        burn_subtitles: burnSubtitles,
+        enable_web_visuals: enableWebVisuals,
+        enable_waveform: enableWaveform,
       });
       setMessage(
         result.stopped_for_approval
@@ -133,6 +139,33 @@ export function ProjectDetailsPage() {
             <option value="draft_720p_cpu">720p Balanced CPU</option>
             <option value="standard_1080p">1080p Standard</option>
           </select>
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Word-highlighted animated captions burned into the video">
+            <input
+              type="checkbox"
+              checked={burnSubtitles}
+              onChange={(e) => setBurnSubtitles(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+            />
+            Kinetic captions
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Mix free Wikimedia Commons photos with motion graphics (auto-falls back offline)">
+            <input
+              type="checkbox"
+              checked={enableWebVisuals}
+              onChange={(e) => setEnableWebVisuals(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+            />
+            Web photos
+          </label>
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Overlay live narration-synced audio waveform">
+            <input
+              type="checkbox"
+              checked={enableWaveform}
+              onChange={(e) => setEnableWaveform(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+            />
+            Waveform
+          </label>
           <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2">
             <input
               type="checkbox"

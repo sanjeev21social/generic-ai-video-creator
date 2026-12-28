@@ -1,4 +1,4 @@
-"""Local SRT/VTT subtitle builder with independent subtitle-language support."""
+"""Local SRT/VTT + kinetic karaoke ASS subtitle builder with independent subtitle-language support."""
 
 from pathlib import Path
 import textwrap
@@ -23,6 +23,23 @@ def format_timestamp_srt(seconds: float) -> str:
 
 def format_timestamp_vtt(seconds: float) -> str:
     return format_timestamp_srt(seconds).replace(",", ".")
+
+
+def format_timestamp_ass(seconds: float) -> str:
+    cs_total = max(0, int(round(seconds * 100)))
+    h, rem = divmod(cs_total, 360000)
+    m, rem = divmod(rem, 6000)
+    s, cs = divmod(rem, 100)
+    return f"{h:d}:{m:02d}:{s:02d}.{cs:02d}"
+
+
+def _escape_ass_text(text: str) -> str:
+    return (
+        text.replace("\\", r"\\")
+        .replace("{", r"\{")
+        .replace("}", r"\}")
+        .replace("\n", r"\N")
+    )
 
 
 def validate_cues(cues: list[SubtitleCue]) -> list[str]:
@@ -66,8 +83,92 @@ def _split_into_cues(text: str, start_sec: float, duration_sec: float, start_ind
     return cues
 
 
+def build_kinetic_ass(
+    cues: list[SubtitleCue],
+    output_path: Path,
+    aspect_ratio: str = "16:9",
+    highlight_color_bgr: str = "00BFFF",  # vibrant gold/amber in ASS BGR hex (BBGGRR)
+) -> Path:
+    """Generate a punchy YouTube/Shorts-style ASS subtitle file with word-by-word karaoke highlight."""
+    if aspect_ratio == "9:16":
+        play_w, play_h, font_size, margin_v, max_words = 720, 1280, 50, 165, 4
+    elif aspect_ratio == "1:1":
+        play_w, play_h, font_size, margin_v, max_words = 720, 720, 38, 72, 5
+    else:
+        play_w, play_h, font_size, margin_v, max_words = 1280, 720, 44, 58, 6
+
+    # ASS colors are &HAABBGGRR& (AA=00 opaque, FF transparent)
+    # PrimaryColour = active highlighted word (warm amber/gold #FBBF24 -> BGR 24BFFB)
+    # SecondaryColour = upcoming word (crisp white)
+    header = (
+        "[Script Info]\n"
+        "Title: Kinetic AI Captions\n"
+        "ScriptType: v4.00+\n"
+        "WrapStyle: 2\n"
+        "ScaledBorderAndShadow: yes\n"
+        f"PlayResX: {play_w}\n"
+        f"PlayResY: {play_h}\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Kinetic,Segoe UI,{font_size},&H00{highlight_color_bgr}&,&H00FFFFFF&,"
+        f"&H00080D1A&,&H88020617&,-1,0,0,0,100,100,0.4,0,1,4,2,2,42,42,{margin_v},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    events: list[str] = []
+    for cue in cues:
+        words = " ".join(cue.text.split()).split()
+        if not words:
+            continue
+        dur = max(0.4, cue.end_sec - cue.start_sec)
+        # Break into energetic short cards (4-6 words per beat!)
+        groups = [words[i : i + max_words] for i in range(0, len(words), max_words)]
+        total_chars = max(1, sum(len(w) for w in words))
+        cursor = cue.start_sec
+        for g_idx, group in enumerate(groups):
+            g_chars = max(1, sum(len(w) for w in group))
+            g_dur = dur * (g_chars / total_chars)
+            g_end = cursor + g_dur if g_idx < len(groups) - 1 else cue.end_sec
+            g_end = max(cursor + 0.35, g_end)
+            # Build karaoke word timing (\k uses centiseconds)
+            total_cs = max(len(group) * 4, int(round((g_end - cursor) * 100)))
+            used_cs = 0
+            k_parts: list[str] = []
+            for w_idx, w in enumerate(group):
+                if w_idx == len(group) - 1:
+                    w_cs = max(4, total_cs - used_cs)
+                else:
+                    w_cs = max(4, int(round(total_cs * (len(w) / g_chars))))
+                    used_cs += w_cs
+                k_parts.append(f"{{\\kf{w_cs}}}{_escape_ass_text(w.upper() if len(w) <= 14 else w)}")
+            # Gentle pop-in scale animation on every caption card
+            line_text = r"{\fscx92\fscy92\t(0,90,\fscx100\fscy100)}" + " ".join(k_parts)
+            events.append(
+                f"Dialogue: 0,{format_timestamp_ass(cursor)},{format_timestamp_ass(g_end)},"
+                f"Kinetic,,0,0,0,,{line_text}"
+            )
+            cursor = g_end
+
+    # UTF-8 BOM helps Windows libass detect Unicode scripts reliably
+    output_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8-sig")
+    return output_path
+
+
+def find_ass_sibling(subtitle_path: Path | None) -> Path | None:
+    """Locate the matching kinetic .ass file next to an .srt/.vtt subtitle path."""
+    if subtitle_path is None:
+        return None
+    if subtitle_path.suffix.lower() == ".ass" and subtitle_path.exists():
+        return subtitle_path
+    ass_path = subtitle_path.with_suffix(".ass")
+    return ass_path if ass_path.exists() else None
+
+
 class LocalSubtitleProvider(SubtitleProvider):
-    """Generates synchronized SRT and VTT subtitles deterministically from audio timings."""
+    """Generates synchronized SRT, VTT, and kinetic karaoke ASS subtitles from audio timings."""
 
     provider_name = "local_align"
     execution_mode = "local"
@@ -80,7 +181,7 @@ class LocalSubtitleProvider(SubtitleProvider):
             execution_mode=self.execution_mode,
             available=True,
             model_available=True,
-            message="LocalSubtitleProvider ready (SRT/VTT generation & validation).",
+            message="LocalSubtitleProvider ready (SRT/VTT + kinetic karaoke ASS captions).",
         )
 
     def generate_subtitles(
@@ -90,6 +191,7 @@ class LocalSubtitleProvider(SubtitleProvider):
         subtitle_language: str,
         source_language: str,
         llm_provider: LLMProvider | None = None,
+        aspect_ratio: str = "16:9",
     ) -> SubtitleResult:
         output_dir.mkdir(parents=True, exist_ok=True)
         cues: list[SubtitleCue] = []
@@ -125,6 +227,7 @@ class LocalSubtitleProvider(SubtitleProvider):
         lang_tag = subtitle_language.strip().lower().replace(" ", "_") or "und"
         srt_path = output_dir / f"narration.{lang_tag}.srt"
         vtt_path = output_dir / f"narration.{lang_tag}.vtt"
+        ass_path = output_dir / f"narration.{lang_tag}.ass"
 
         srt_blocks = [
             f"{c.index}\n{format_timestamp_srt(c.start_sec)} --> {format_timestamp_srt(c.end_sec)}\n{c.text}"
@@ -137,6 +240,8 @@ class LocalSubtitleProvider(SubtitleProvider):
             for c in cues
         ]
         vtt_path.write_text("WEBVTT\n\n" + "\n\n".join(vtt_blocks) + ("\n" if vtt_blocks else ""), encoding="utf-8")
+
+        build_kinetic_ass(cues, ass_path, aspect_ratio=aspect_ratio)
 
         return SubtitleResult(
             srt_path=srt_path,

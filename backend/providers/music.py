@@ -1,4 +1,4 @@
-"""Copyright-safe local music library plus procedural CC0 ambient pad generator."""
+"""Copyright-safe local music library plus evolving mood-aware procedural CC0 ambient pad generator."""
 
 import array
 import math
@@ -9,9 +9,46 @@ import wave
 from backend.config import get_settings
 from backend.providers.interfaces import MusicProvider, ProviderHealth
 
+_MOOD_PROGRESSIONS: dict[str, list[tuple[float, ...]]] = {
+    # Cosmic / Space (D minor -> Bb major -> F major -> C major)
+    "cosmic": [
+        (146.83, 220.00, 261.63, 329.63),
+        (116.54, 174.61, 220.00, 293.66),
+        (174.61, 220.00, 261.63, 329.63),
+        (130.81, 196.00, 246.94, 293.66),
+    ],
+    # Cinematic / History (A minor -> F major -> C major -> G major)
+    "cinematic": [
+        (110.00, 164.81, 220.00, 261.63),
+        (174.61, 220.00, 261.63, 349.23),
+        (130.81, 196.00, 261.63, 329.63),
+        (196.00, 246.94, 293.66, 392.00),
+    ],
+    # Tech / Business (E minor -> C major -> D major -> B minor)
+    "tech": [
+        (164.81, 246.94, 329.63, 392.00),
+        (130.81, 196.00, 261.63, 329.63),
+        (146.83, 220.00, 293.66, 369.99),
+        (123.47, 185.00, 246.94, 293.66),
+    ],
+    # Calm / Nature / Health (C major 9 -> A minor 7 -> F major 7 -> G6)
+    "calm": [
+        (130.81, 196.00, 246.94, 293.66),
+        (110.00, 164.81, 196.00, 261.63),
+        (174.61, 220.00, 261.63, 329.63),
+        (196.00, 246.94, 293.66, 329.63),
+    ],
+    "ambient": [
+        (110.00, 164.81, 220.00, 261.63),
+        (146.83, 220.00, 261.63, 329.63),
+        (130.81, 196.00, 261.63, 329.63),
+        (174.61, 220.00, 261.63, 329.63),
+    ],
+}
+
 
 class LocalMusicLibraryProvider(MusicProvider):
-    """Provides verified local tracks or synthesizes a gentle CC0 ambient bed locally."""
+    """Provides verified local tracks or synthesizes an evolving CC0 ambient bed locally."""
 
     provider_name = "local_library"
     execution_mode = "local"
@@ -44,7 +81,7 @@ class LocalMusicLibraryProvider(MusicProvider):
             available=True,
             model_available=True,
             message=(
-                f"Local music library ready ({len(tracks)} track(s); procedural CC0 ambient fallback enabled)."
+                f"Local music library ready ({len(tracks)} track(s); evolving CC0 ambient fallback enabled)."
             ),
             details={"track_count": len(tracks), "music_dir": str(self.music_dir)},
         )
@@ -67,15 +104,16 @@ class LocalMusicLibraryProvider(MusicProvider):
                     "synthesized": False,
                 }
 
-        # Synthesize a seamless loopable ambient documentary chord pad (max 20s to save CPU/RAM on 8 GB Windows;
-        # FFmpeg loops it smoothly with -stream_loop -1 during rendering).
+        # Synthesize a seamless evolving 4-chord documentary pad (max 24s; FFmpeg loops smoothly)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         sample_rate = 22050
-        dur = max(2.0, min(duration_sec, 20.0))
-        # D minor 9 / cosmic documentary chord frequencies
-        freqs = (110.0, 164.81, 220.0, 261.63)
+        dur = max(2.0, min(duration_sec, 24.0))
+        chords = _MOOD_PROGRESSIONS.get(mood.lower(), _MOOD_PROGRESSIONS["ambient"])
+        chord_dur = dur / len(chords)
+        crossfade = min(1.2, chord_dur * 0.25)
         chunk_size = 4096
         total_frames = int(sample_rate * dur)
+
         with wave.open(str(output_path), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
@@ -85,24 +123,47 @@ class LocalMusicLibraryProvider(MusicProvider):
                 take = min(chunk_size, total_frames - idx)
                 buf = array.array("h")
                 for j in range(take):
-                    n = idx + j
-                    t = n / sample_rate
-                    # Gentle fade in/out over 2 seconds
+                    t = (idx + j) / sample_rate
+                    c_pos = t / chord_dur
+                    c_idx = int(c_pos) % len(chords)
+                    local_t = t - int(c_pos) * chord_dur
+                    chord = chords[c_idx]
+                    next_chord = chords[(c_idx + 1) % len(chords)]
+
+                    # Warm fundamental + subtle soft fifth shimmer
+                    pad = (
+                        sum(math.sin(2.0 * math.pi * f * t) for f in chord) / len(chord)
+                        + 0.16 * math.sin(2.0 * math.pi * (chord[0] * 0.5) * t)
+                    )
+                    if local_t > chord_dur - crossfade:
+                        blend = (local_t - (chord_dur - crossfade)) / crossfade
+                        pad_next = (
+                            sum(math.sin(2.0 * math.pi * f * t) for f in next_chord) / len(next_chord)
+                            + 0.16 * math.sin(2.0 * math.pi * (next_chord[0] * 0.5) * t)
+                        )
+                        pad = pad * (1.0 - blend) + pad_next * blend
+
+                    # Gentle rhythmic breathing pulse so the soundtrack feels alive
+                    pulse = 0.78 + 0.22 * math.sin(2.0 * math.pi * 0.18 * t)
                     env = 1.0
-                    if t < 2.0:
-                        env = t / 2.0
-                    elif t > dur - 2.0:
-                        env = max(0.0, (dur - t) / 2.0)
-                    lfo = 0.72 + 0.28 * math.sin(2.0 * math.pi * 0.08 * t)
-                    sample = sum(math.sin(2.0 * math.pi * f * t) for f in freqs) / len(freqs)
-                    val = int(sample * env * lfo * 0.14 * 32767)
+                    if t < 0.8:
+                        env = t / 0.8
+                    elif t > dur - 0.8:
+                        env = max(0.0, (dur - t) / 0.8)
+                    # Subtle warm pulse harmonic for modern documentary momentum
+                    if mood.lower() in {"tech", "cinematic", "cosmic"}:
+                        beat_env = math.pow(max(0.0, math.sin(2.0 * math.pi * 0.5 * t)), 6)
+                        sub = 0.12 * beat_env * math.sin(2.0 * math.pi * (chord[0] * 0.5) * t)
+                    else:
+                        sub = 0.0
+                    val = int((pad * pulse + sub) * env * 0.16 * 32767)
                     buf.append(max(-32768, min(32767, val)))
                 wf.writeframes(buf.tobytes())
                 idx += take
 
         return {
             "file_path": str(output_path),
-            "source": "Procedural CC0 Ambient Bed (LocalMusicLibraryProvider)",
+            "source": f"Procedural Evolving CC0 Bed ({mood})",
             "license": "Original / CC0 (Synthesized Locally)",
             "synthesized": True,
         }

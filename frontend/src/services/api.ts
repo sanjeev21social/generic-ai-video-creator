@@ -201,6 +201,9 @@ export const api = {
       video_provider?: string;
       quality_preset?: string;
       auto_approve_checkpoints?: boolean;
+      burn_subtitles?: boolean;
+      enable_web_visuals?: boolean;
+      enable_waveform?: boolean;
       force_stages?: string[];
     }
   ) =>

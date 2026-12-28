@@ -125,6 +125,9 @@ class VideoPipelineOrchestrator:
         auto_approve_checkpoints: bool = False,
         force_stages: set[str] | None = None,
         quality_preset: str | None = None,
+        burn_subtitles: bool = True,
+        enable_web_visuals: bool = True,
+        enable_waveform: bool = True,
     ) -> dict[str, Any]:
         if not project.output_dir_confirmed or not project.output_dir:
             raise PolicyViolationError("Output directory must be confirmed before running pipeline.")
@@ -276,7 +279,11 @@ class VideoPipelineOrchestrator:
                 return state
             self._log(active_job, "media", MediaGenerationAgent.name, f"Generating SVGs, PNGs & thumbnail via {image_prov.provider_name}.")
             MediaGenerationAgent(self.session, image_prov, self.storage).run(
-                project, sb, job_id=active_job.id
+                project,
+                sb,
+                job_id=active_job.id,
+                enable_web_visuals=enable_web_visuals,
+                burn_subtitles=burn_subtitles,
             )
             return {
                 **state,
@@ -337,6 +344,8 @@ class VideoPipelineOrchestrator:
                 subtitle_path=srt,
                 scene_durations=voice_info.get("scene_durations", {}),
                 quality_preset=quality_preset,
+                burn_subtitles=burn_subtitles,
+                enable_waveform=enable_waveform,
                 job_id=active_job.id,
             )
             return {

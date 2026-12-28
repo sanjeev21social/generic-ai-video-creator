@@ -140,13 +140,23 @@ class SubtitleAgent:
             }
             for s in storyboard.scenes
         ]
-        result = self.subtitles.generate_subtitles(
-            scenes=payload,
-            output_dir=sub_dir,
-            subtitle_language=project.subtitle_language or project.language,
-            source_language=project.language,
-            llm_provider=self.llm,
-        )
+        try:
+            result = self.subtitles.generate_subtitles(
+                scenes=payload,
+                output_dir=sub_dir,
+                subtitle_language=project.subtitle_language or project.language,
+                source_language=project.language,
+                llm_provider=self.llm,
+                aspect_ratio=project.aspect_ratio,
+            )
+        except TypeError:
+            result = self.subtitles.generate_subtitles(
+                scenes=payload,
+                output_dir=sub_dir,
+                subtitle_language=project.subtitle_language or project.language,
+                source_language=project.language,
+                llm_provider=self.llm,
+            )
 
         srt_row = Subtitle(
             project_id=project.id,

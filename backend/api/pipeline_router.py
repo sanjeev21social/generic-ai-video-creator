@@ -73,6 +73,9 @@ class StageRunRequest(BaseModel):
     chapter_id: str | None = None
     auto_approve_checkpoints: bool = False
     quality_preset: str | None = None
+    burn_subtitles: bool = True
+    enable_web_visuals: bool = True
+    enable_waveform: bool = True
     force_stages: list[str] = Field(default_factory=list)
 
 
@@ -352,6 +355,9 @@ def generate_chapter(chapter_id: str, body: StageRunRequest, db: Session = Depen
             auto_approve_checkpoints=body.auto_approve_checkpoints,
             force_stages=set(body.force_stages),
             quality_preset=body.quality_preset,
+            burn_subtitles=body.burn_subtitles,
+            enable_web_visuals=body.enable_web_visuals,
+            enable_waveform=body.enable_waveform,
         )
         return {"chapter_id": ch.id, "job_id": state.get("job_id"), "completed_stages": state.get("completed_stages", [])}
     except Exception as exc:
@@ -425,7 +431,12 @@ def generate_media(project_id: str, body: StageRunRequest, db: Session = Depends
         sb = db.scalar(select(Storyboard).where(Storyboard.project_id == project.id).order_by(Storyboard.version.desc()))
         if sb is None:
             raise PolicyViolationError("Create a storyboard before generating media assets.")
-        assets = MediaGenerationAgent(db, get_provider_registry().get_image(body.image_provider)).run(project, sb)
+        assets = MediaGenerationAgent(db, get_provider_registry().get_image(body.image_provider)).run(
+            project,
+            sb,
+            enable_web_visuals=body.enable_web_visuals,
+            burn_subtitles=body.burn_subtitles,
+        )
         return {"asset_count": len(assets)}
     except Exception as exc:
         raise _err(exc) from exc
@@ -494,6 +505,9 @@ def run_full_pipeline(project_id: str, body: StageRunRequest, db: Session = Depe
             auto_approve_checkpoints=body.auto_approve_checkpoints,
             force_stages=set(body.force_stages),
             quality_preset=body.quality_preset,
+            burn_subtitles=body.burn_subtitles,
+            enable_web_visuals=body.enable_web_visuals,
+            enable_waveform=body.enable_waveform,
         )
         return {
             "job_id": state.get("job_id"),

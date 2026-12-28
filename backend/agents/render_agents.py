@@ -15,6 +15,19 @@ from backend.providers.storage import StorageProvider, get_storage_provider
 from backend.providers.subtitle import format_timestamp_vtt
 
 
+def _pick_music_mood(category: str) -> str:
+    low = (category or "").lower()
+    if any(k in low for k in ("space", "science", "physics", "astronomy", "universe")):
+        return "cosmic"
+    if any(k in low for k in ("history", "mythology", "ancient", "culture", "mystery")):
+        return "cinematic"
+    if any(k in low for k in ("tech", "ai", "coding", "software", "finance", "business")):
+        return "tech"
+    if any(k in low for k in ("nature", "wildlife", "geography", "health")):
+        return "calm"
+    return "ambient"
+
+
 def _build_youtube_metadata(project: Project, storyboard: Storyboard, scene_durations: dict[int, float]) -> dict[str, Any]:
     chapters = []
     cursor = 0.0
@@ -78,13 +91,14 @@ class VideoEditingAgent:
         subtitle_path: Path | None = None,
         scene_durations: dict[int, float] | None = None,
         quality_preset: str | None = None,
-        burn_subtitles: bool = False,
+        burn_subtitles: bool = True,
+        enable_waveform: bool = True,
         job_id: str | None = None,
     ) -> dict[str, Any]:
         self.guard.authorize(self.video, project=project, user_approved=True)
         preset = quality_preset or get_settings().video_quality_preset
 
-        # Resolve per-scene rendered PNG images
+        # Resolve per-scene rendered PNG images + optional dynamic beat manifest
         images_by_scene: dict[str, str] = {}
         for asset in self.session.scalars(
             select(MediaAsset).where(MediaAsset.project_id == project.id, MediaAsset.asset_type == "image")
@@ -92,13 +106,50 @@ class VideoEditingAgent:
             if asset.scene_id:
                 images_by_scene[asset.scene_id] = asset.file_path
 
+        beat_manifest_path = Path(project.output_dir) / "scenes" / "beat_manifest.json"
+        beats_manifest: dict[str, list[dict[str, Any]]] = {}
+        if beat_manifest_path.exists():
+            try:
+                beats_manifest = json.loads(beat_manifest_path.read_text(encoding="utf-8"))
+            except Exception:
+                beats_manifest = {}
+
         scenes_input: list[dict[str, Any]] = []
         missing_scenes: list[int] = []
         total_est = 0.0
-        for scene in storyboard.scenes:
+        pause_between_scenes = 0.25 if master_audio_path else 0.0
+        total_scenes = len(storyboard.scenes)
+        for s_idx, scene in enumerate(storyboard.scenes):
+            base_dur = float((scene_durations or {}).get(scene.scene_number, scene.duration_sec))
+            # Match the inter-scene pause baked into narration_master.wav so captions & beats stay tightly synced
+            scene_dur = base_dur + (pause_between_scenes if s_idx < total_scenes - 1 else 0.0)
+            total_est += scene_dur
+
+            beat_entries = beats_manifest.get(str(scene.scene_number)) or []
+            valid_beats = [b for b in beat_entries if Path(str(b.get("image_path", ""))).exists()]
+            if valid_beats:
+                frac_sum = sum(float(b.get("duration_fraction", 0.0)) for b in valid_beats) or float(len(valid_beats))
+                allocated = 0.0
+                for b_idx, beat in enumerate(valid_beats):
+                    frac = float(beat.get("duration_fraction", 1.0)) / frac_sum
+                    if b_idx == len(valid_beats) - 1:
+                        bdur = max(1.0, scene_dur - allocated)
+                    else:
+                        bdur = max(1.0, round(scene_dur * frac, 3))
+                        allocated += bdur
+                    scenes_input.append(
+                        {
+                            "scene_number": scene.scene_number,
+                            "beat_index": b_idx,
+                            "image_path": beat["image_path"],
+                            "duration_sec": bdur,
+                            "motion_effect": beat.get("motion_effect", scene.animation_spec_json.get("motion_effect", "zoom_in_slow")),
+                            "transition": beat.get("transition", scene.animation_spec_json.get("transition", "fade")),
+                        }
+                    )
+                continue
+
             img_path = images_by_scene.get(scene.id)
-            dur = float((scene_durations or {}).get(scene.scene_number, scene.duration_sec))
-            total_est += dur
             if not img_path:
                 missing_scenes.append(scene.scene_number)
                 continue
@@ -106,7 +157,7 @@ class VideoEditingAgent:
                 {
                     "scene_number": scene.scene_number,
                     "image_path": img_path,
-                    "duration_sec": dur,
+                    "duration_sec": scene_dur,
                     "motion_effect": scene.animation_spec_json.get("motion_effect", "zoom_in_slow"),
                     "transition": scene.animation_spec_json.get("transition", "fade"),
                 }
@@ -116,26 +167,32 @@ class VideoEditingAgent:
         music_path: Path | None = None
         if project.music_enabled and self.music is not None:
             music_file = Path(project.output_dir) / "audio" / "background_music.wav"
+            mood = _pick_music_mood(project.category)
             music_meta = self.music.ensure_background_track(
                 output_path=music_file,
                 duration_sec=max(10.0, total_est),
                 track_id=project.music_track_id,
+                mood=mood,
             )
             music_path = Path(music_meta["file_path"])
 
         final_mp4 = Path(project.output_dir) / "final-video" / f"{project.slug}.mp4"
         temp_dir = Path(project.output_dir) / "scenes" / "_tmp_render"
-        render_res: RenderResult = self.video.render_video(
-            scenes=scenes_input,
-            master_audio_path=master_audio_path,
-            music_path=music_path,
-            subtitle_path=subtitle_path,
-            output_path=final_mp4,
-            temp_dir=temp_dir,
-            aspect_ratio=project.aspect_ratio,
-            quality_preset=preset,
-            burn_subtitles=burn_subtitles,
-        )
+        render_kwargs: dict[str, Any] = {
+            "scenes": scenes_input,
+            "master_audio_path": master_audio_path,
+            "music_path": music_path,
+            "subtitle_path": subtitle_path,
+            "output_path": final_mp4,
+            "temp_dir": temp_dir,
+            "aspect_ratio": project.aspect_ratio,
+            "quality_preset": preset,
+            "burn_subtitles": burn_subtitles,
+        }
+        try:
+            render_res: RenderResult = self.video.render_video(**render_kwargs, enable_waveform=enable_waveform)
+        except TypeError:
+            render_res = self.video.render_video(**render_kwargs)
 
         # Write YouTube metadata regardless of whether FFmpeg is installed locally
         yt_meta = _build_youtube_metadata(project, storyboard, scene_durations or {})
