@@ -1,0 +1,99 @@
+{
+  "topic": "What Happens Inside a Black Hole?",
+  "category": "Space & Science",
+  "language": "English",
+  "aspect_ratio": "16:9",
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "music_enabled": false,
+  "accent_color": "#38bdf8",
+  "secondary_color": "#f59e0b",
+  "subtitles": [
+    {"start_sec": 0.0, "end_sec": 5.5, "text": "Imagine approaching a region of space where gravity becomes so extreme that even light cannot escape."},
+    {"start_sec": 5.5, "end_sec": 11.0, "text": "Welcome to a black hole, surrounded by a blazing accretion disk of superheated gas."},
+    {"start_sec": 11.0, "end_sec": 17.5, "text": "As matter spirals inward at nearly light speed, friction heats it until it outshines entire galaxies."},
+    {"start_sec": 17.5, "end_sec": 23.0, "text": "Inside lies the event horizon, a one-way boundary in spacetime where escape velocity exceeds light."},
+    {"start_sec": 23.0, "end_sec": 29.0, "text": "Einstein predicted gravitational lensing, where immense gravity bends passing light rays into glowing arcs."},
+    {"start_sec": 29.0, "end_sec": 35.0, "text": "From the outside, time slows to a crawl near the horizon, described by the Schwarzschild radius equation."},
+    {"start_sec": 35.0, "end_sec": 42.0, "text": "At the very center hides the singularity, pushing physics toward a future theory of quantum gravity."}
+  ],
+  "scenes": [
+    {
+      "scene_id": "scene_001",
+      "scene_number": 1,
+      "duration_sec": 11.0,
+      "narration_text": "Imagine approaching a region of space where gravity becomes so extreme that even light cannot escape. Welcome to a black hole, surrounded by a blazing accretion disk of superheated gas.",
+      "visual_description": "Animated deep space background revealing a rotating black hole and glowing accretion disk.",
+      "animation_type": "black_hole",
+      "title": "What Happens Inside a Black Hole?",
+      "objects": [],
+      "movements": [{"target": "primary", "action": "rotate", "speed": 1.0}],
+      "camera_movement": "push_in",
+      "text_overlays": [
+        {"text": "Extreme Gravity", "role": "label", "start_sec": 1.0, "position": "left", "color": "#38bdf8"},
+        {"text": "Superheated Gas", "role": "label", "start_sec": 3.5, "position": "right", "color": "#fbbf24"}
+      ],
+      "background_style": "deep_space",
+      "transition": "fade",
+      "asset_requirements": ["procedural_svg"]
+    },
+    {
+      "scene_id": "scene_002",
+      "scene_number": 2,
+      "duration_sec": 12.0,
+      "narration_text": "As matter spirals inward at nearly light speed, friction heats it until it outshines entire galaxies. Inside lies the event horizon, a one-way boundary in spacetime where escape velocity exceeds light.",
+      "visual_description": "Close orbit around the event horizon and swirling relativistic accretion disk.",
+      "animation_type": "black_hole",
+      "title": "The Event Horizon & Accretion Disk",
+      "objects": [],
+      "movements": [{"target": "orbiters", "action": "orbit", "speed": 1.2}],
+      "camera_movement": "orbit_drift",
+      "text_overlays": [
+        {"text": "One-Way Boundary", "role": "label", "start_sec": 1.2, "position": "left", "color": "#38bdf8"},
+        {"text": "v_escape > c", "role": "label", "start_sec": 4.2, "position": "right", "color": "#fbbf24"}
+      ],
+      "background_style": "nebula_cosmic",
+      "transition": "zoom_in",
+      "asset_requirements": ["procedural_svg"]
+    },
+    {
+      "scene_id": "scene_003",
+      "scene_number": 3,
+      "duration_sec": 10.0,
+      "narration_text": "Einstein predicted gravitational lensing, where immense gravity bends passing light rays into glowing arcs. From the outside, time slows to a crawl near the horizon.",
+      "visual_description": "Animated gravitational lensing showing curved light rays bending around the black hole.",
+      "animation_type": "black_hole",
+      "title": "Gravitational Lensing Bends Light",
+      "objects": [],
+      "movements": [{"target": "primary", "action": "flow", "speed": 1.0}],
+      "camera_movement": "pull_out",
+      "text_overlays": [
+        {"text": "Curved Spacetime", "role": "label", "start_sec": 0.8, "position": "left", "color": "#7dd3fc"},
+        {"text": "Einstein Ring", "role": "label", "start_sec": 3.0, "position": "right", "color": "#fbbf24"}
+      ],
+      "background_style": "deep_space",
+      "transition": "slide_left",
+      "asset_requirements": ["procedural_svg"]
+    },
+    {
+      "scene_id": "scene_004",
+      "scene_number": 4,
+      "duration_sec": 9.0,
+      "narration_text": "Described by the Schwarzschild radius equation, the singularity at the very center pushes physics toward a future theory of quantum gravity.",
+      "visual_description": "Animated scientific equation curve revealing the Schwarzschild radius.",
+      "animation_type": "equation_graph",
+      "title": "Schwarzschild Radius & Singularity",
+      "equation": "Rs = 2GM / c²",
+      "objects": [],
+      "movements": [{"target": "primary", "action": "draw", "speed": 1.0}],
+      "camera_movement": "pan_right",
+      "text_overlays": [
+        {"text": "Quantum Gravity Frontier", "role": "label", "start_sec": 1.5, "position": "right", "color": "#fbbf24"}
+      ],
+      "background_style": "deep_space",
+      "transition": "fade",
+      "asset_requirements": ["procedural_svg"]
+    }
+  ]
+}

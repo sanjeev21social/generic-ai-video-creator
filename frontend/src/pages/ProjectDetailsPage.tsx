@@ -15,7 +15,8 @@ export function ProjectDetailsPage() {
   const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null } | null>(null);
   const [tab, setTab] = useState<'overview' | 'folders' | 'research' | 'script' | 'storyboard' | 'reports' | 'jobs'>('overview');
   const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('ollama');
-  const [ttsMode, setTtsMode] = useState<'local' | 'mock'>('local');
+  const [ttsMode, setTtsMode] = useState<'local' | 'edge_tts' | 'mock'>('local');
+  const [videoEngine, setVideoEngine] = useState<'remotion' | 'local_ffmpeg'>('remotion');
   const [qualityPreset, setQualityPreset] = useState<'lightweight_480p' | 'draft_720p_cpu' | 'standard_1080p'>('draft_720p_cpu');
   const [autoApprove, setAutoApprove] = useState(true);
   const [burnSubtitles, setBurnSubtitles] = useState(true);
@@ -61,7 +62,7 @@ export function ProjectDetailsPage() {
         llm_provider: llmMode,
         research_provider: llmMode === 'mock' ? 'mock' : 'free_web',
         tts_provider: ttsMode,
-        video_provider: 'local_ffmpeg',
+        video_provider: videoEngine,
         quality_preset: qualityPreset,
         auto_approve_checkpoints: autoApprove,
         burn_subtitles: burnSubtitles,
@@ -125,9 +126,14 @@ export function ProjectDetailsPage() {
             <option value="ollama">Ollama (Local AI)</option>
             <option value="mock">Mock LLM (Offline Dev)</option>
           </select>
-          <select value={ttsMode} onChange={(e) => setTtsMode(e.target.value as 'local' | 'mock')} className="text-xs" title="Narration TTS provider">
+          <select value={ttsMode} onChange={(e) => setTtsMode(e.target.value as 'local' | 'edge_tts' | 'mock')} className="text-xs" title="Narration TTS provider">
             <option value="local">Local TTS (OS Voices)</option>
+            <option value="edge_tts">Edge TTS (Free Neural)</option>
             <option value="mock">Mock TTS (Silent WAV)</option>
+          </select>
+          <select value={videoEngine} onChange={(e) => setVideoEngine(e.target.value as 'remotion' | 'local_ffmpeg')} className="text-xs" title="Motion graphics rendering engine">
+            <option value="remotion">Remotion Motion Graphics</option>
+            <option value="local_ffmpeg">FFmpeg Slideshow Fallback</option>
           </select>
           <select
             value={qualityPreset}
@@ -135,9 +141,9 @@ export function ProjectDetailsPage() {
             className="text-xs"
             title="Video rendering quality"
           >
-            <option value="lightweight_480p">480p Fast CPU</option>
-            <option value="draft_720p_cpu">720p Balanced CPU</option>
-            <option value="standard_1080p">1080p Standard</option>
+            <option value="lightweight_480p">480p 24fps Fast</option>
+            <option value="draft_720p_cpu">720p 24fps (8GB Default)</option>
+            <option value="standard_1080p">1080p 30fps HD</option>
           </select>
           <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Word-highlighted animated captions burned into the video">
             <input

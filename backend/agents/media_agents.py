@@ -20,6 +20,11 @@ from backend.providers.visual_fetcher import (
     pick_beat_template,
     split_scene_into_beats,
 )
+from backend.schemas.scene_plan import (
+    ALLOWED_TEMPLATES,
+    StructuredSceneSpec,
+    build_fallback_scene_spec,
+)
 
 ASSET_CYCLE = [
     "hero_hook",
@@ -208,12 +213,64 @@ class StoryboardAgent:
 
         cursor = 0.0
         scenes_payload: list[dict[str, Any]] = []
+        structured_specs: list[dict[str, Any]] = []
         for idx, sec in enumerate(sections, start=1):
             narration = str(sec.get("narration", "")).strip()
             dur = float(sec.get("estimated_duration_sec") or max(15, round(len(narration.split()) / 140.0 * 60)))
             overlay = str(sec.get("title", f"Scene {idx}"))
             keywords = extract_keywords(f"{overlay} {narration}", limit=5)
             beats = split_scene_into_beats(narration, overlay, dur, target_beat_sec=8.0)
+
+            # Build validated structured motion-graphics spec (Ollama JSON -> Pydantic validate -> safe fallback)
+            spec = build_fallback_scene_spec(
+                scene_number=idx,
+                duration_sec=dur,
+                title=overlay,
+                narration=narration,
+                topic=project.topic,
+                category=project.category,
+                keywords=keywords,
+            )
+            if self.llm.execution_mode != "mock":
+                try:
+                    llm_plan = self.llm.generate_json(
+                        prompt=(
+                            f"Plan the visual motion-graphics scene for topic '{project.topic}' ({project.category}).\n"
+                            f"Scene title: '{overlay}'\n"
+                            f"Narration: '{narration[:450]}'\n"
+                            f"Allowed animation_type values: {', '.join(ALLOWED_TEMPLATES)}\n"
+                            "Return JSON with keys: animation_type, visual_description, camera_movement "
+                            "(static|push_in|pull_out|pan_left|pan_right|orbit_drift|tilt_up), "
+                            "transition (fade|slide_left|slide_right|zoom_in|wipe), "
+                            "background_style (deep_space|nebula_cosmic|obsidian_gold|emerald_earth|cyber_grid|bio_slate|clean_studio), "
+                            "labels (array of up to 4 short explanatory label strings)."
+                        ),
+                        max_tokens=420,
+                    )
+                    if isinstance(llm_plan, dict):
+                        merged = spec.model_dump()
+                        for key in ("animation_type", "visual_description", "camera_movement", "transition", "background_style"):
+                            if llm_plan.get(key):
+                                merged[key] = str(llm_plan[key])
+                        if isinstance(llm_plan.get("labels"), list):
+                            labels = [str(l).strip()[:50] for l in llm_plan["labels"] if str(l).strip()][:4]
+                            if labels:
+                                merged["text_overlays"] = [
+                                    {"text": overlay[:80], "role": "title", "start_sec": 0.0, "position": "top", "color": "#f8fafc"},
+                                    *[
+                                        {
+                                            "text": lbl,
+                                            "role": "label",
+                                            "start_sec": round(min(dur * 0.7, 0.8 + i * max(1.0, dur * 0.2)), 2),
+                                            "position": "left" if i % 2 == 0 else "right",
+                                            "color": "#38bdf8" if i % 2 == 0 else "#fbbf24",
+                                        }
+                                        for i, lbl in enumerate(labels)
+                                    ],
+                                ]
+                        spec = StructuredSceneSpec.model_validate(merged)
+                except Exception:
+                    pass  # Keep validated deterministic fallback spec
 
             asset_type = "hero_hook" if idx == 1 else (
                 "quote_spotlight" if idx == len(sections) else ASSET_CYCLE[(idx - 1) % len(ASSET_CYCLE)]
@@ -232,7 +289,9 @@ class StoryboardAgent:
                 "beat_count": len(beats),
                 "keywords": keywords,
                 "search_query": search_query,
+                "structured_scene": spec.model_dump(),
             }
+            structured_specs.append(spec.model_dump())
             scene = Scene(
                 storyboard_id=sb.id,
                 scene_number=idx,
@@ -240,7 +299,7 @@ class StoryboardAgent:
                 end_sec=round(cursor + dur, 2),
                 duration_sec=round(dur, 2),
                 narration_text=narration,
-                visual_prompt=f"{project.visual_style} dynamic visual of '{overlay}' for topic '{project.topic}' ({project.category}): {', '.join(keywords[:3])}",
+                visual_prompt=spec.visual_description,
                 animation_spec_json=anim_spec,
                 overlay_text=overlay,
                 status="pending",
@@ -254,7 +313,10 @@ class StoryboardAgent:
                     "duration_sec": scene.duration_sec,
                     "overlay_text": overlay,
                     "asset_type": asset_type,
-                    "transition": transition,
+                    "animation_type": spec.animation_type,
+                    "camera_movement": spec.camera_movement,
+                    "background_style": spec.background_style,
+                    "transition": spec.transition,
                     "motion_effect": motion,
                     "music_cue": anim_spec["music_cue"],
                     "visual_prompt": scene.visual_prompt,
@@ -267,6 +329,21 @@ class StoryboardAgent:
             cursor += dur
 
         prefix = f"ch{chapter.chapter_number:02d}_" if chapter else ""
+        self.storage.write_atomic(
+            project.output_dir,
+            f"storyboards/{prefix}scene_plan.json",
+            json.dumps(
+                {
+                    "topic": project.topic,
+                    "category": project.category,
+                    "language": project.language,
+                    "aspect_ratio": project.aspect_ratio,
+                    "scenes": structured_specs,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ).encode("utf-8"),
+        )
         sb_path = self.storage.write_atomic(
             project.output_dir,
             f"storyboards/{prefix}storyboard_v{version}.json",

@@ -29,7 +29,10 @@ from backend.providers.llm import (
     OllamaProvider,
     OpenAIProvider,
 )
+from backend.providers.edge_tts_provider import EdgeTTSProvider
+from backend.providers.manim_provider import OptionalManimProvider
 from backend.providers.music import LocalMusicLibraryProvider
+from backend.providers.remotion import RemotionVideoProvider
 from backend.providers.research import FreeWebResearchProvider, MockResearchProvider
 from backend.providers.subtitle import LocalSubtitleProvider
 from backend.providers.tts import ElevenLabsTTSProvider, LocalTTSProvider, MockTTSProvider
@@ -66,16 +69,21 @@ class ProviderRegistry:
                 "openai_image": OpenAIImageProvider,
             },
             "video": {
+                "remotion": RemotionVideoProvider,
                 "local_ffmpeg": LocalFFmpegVideoProvider,
                 "mock": MockVideoProvider,
                 "veo": VeoVideoProvider,
                 "runway": RunwayVideoProvider,
                 "kling": KlingVideoProvider,
             },
+            "scientific_animation": {
+                "manim_optional": OptionalManimProvider,
+            },
             "tts": {
                 "local": LocalTTSProvider,
                 "local_tts": LocalTTSProvider,
                 "macos_say": LocalTTSProvider,
+                "edge_tts": EdgeTTSProvider,
                 "mock": MockTTSProvider,
                 "elevenlabs": ElevenLabsTTSProvider,
             },

@@ -1,5 +1,6 @@
 """Phase 6 Agents: VoiceGenerationAgent and SubtitleAgent."""
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,8 @@ from backend.models import MediaAsset, Project, Script, Storyboard, Subtitle
 from backend.providers.cost_guard import ZeroCostGuard
 from backend.providers.interfaces import LLMProvider, SubtitleProvider, TTSProvider
 from backend.providers.tts import concatenate_wavs
+
+logger = logging.getLogger(__name__)
 
 
 class VoiceGenerationAgent:
@@ -33,6 +36,7 @@ class VoiceGenerationAgent:
 
         segment_paths: list[Path] = []
         failed_segments: list[int] = []
+        errors: list[str] = []
         scene_durations: dict[int, float] = {}
         engine_used = self.tts.provider_name
         voice_used = project.narration_voice
@@ -67,8 +71,11 @@ class VoiceGenerationAgent:
                         approval_status="approved",
                     )
                 )
-            except Exception:
+            except Exception as exc:
+                err_msg = f"Scene {scene.scene_number} TTS failed ({self.tts.provider_name}): {exc}"
+                logger.warning(err_msg)
                 failed_segments.append(scene.scene_number)
+                errors.append(err_msg)
 
         master_path = audio_dir / "narration_master.wav"
         total_duration = concatenate_wavs(segment_paths, master_path, pause_sec=0.25) if segment_paths else 0.0
@@ -101,6 +108,7 @@ class VoiceGenerationAgent:
             "scene_durations": scene_durations,
             "total_duration_sec": total_duration,
             "failed_segments": failed_segments,
+            "errors": errors,
             "engine": engine_used,
             "voice_id": voice_used,
             "is_mock": is_mock,

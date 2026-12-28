@@ -516,41 +516,84 @@ class ScriptWriterAgent:
             )
         else:
             subject = chapter.title if chapter else project.topic
-            facts_text = "\n".join(
-                f"- {f.get('statement', '')}" for f in (research.key_facts_json if research else [])[:8]
-            )
-            prompt = (
-                f"Write a complete, engaging narration script in {project.language} for a "
-                f"{duration_sec}-second video (~{target_words} words) on '{subject}'.\n"
-                f"Audience: {project.audience}. Category: {project.category}. "
-                f"Style: {project.visual_style}.\n"
-                f"Extra instructions: {project.additional_instructions}\n"
-                f"Continuity context (avoid repeating): {continuity_context}\n"
-                f"Grounded facts:\n{facts_text}\n"
-                "Return JSON: {\"title\": \"...\", \"sections\": [{\"section_number\": 1, "
-                "\"title\": \"...\", \"narration\": \"...\", \"estimated_duration_sec\": 45}]}"
-            )
-            raw = self.llm.generate_json(prompt=prompt, max_tokens=2400)
-            sections = raw.get("sections", [])
-            if not isinstance(sections, list) or not sections:
-                script_data = self._build_mock_script(
-                    project, research, outline or {}, chapter, continuity_context
+            facts_list = [
+                str(f.get("statement", "")).strip()
+                for f in (research.key_facts_json if research else [])[:8]
+                if f.get("statement")
+            ]
+            # Use outline sections so small local models (qwen2.5:1.5b) write full-length
+            # scripts reliably ONE focused section at a time instead of truncating a mega-JSON!
+            plan_sections = list(outline.get("sections", [])) if isinstance(outline, dict) else []
+            if not plan_sections:
+                plan_sections = self._build_default_outline(project)["sections"]
+
+            # Scale section count cleanly for short 30-90s demos vs full 5+ min videos
+            if duration_sec <= 75 and len(plan_sections) > 4:
+                plan_sections = plan_sections[:4]
+
+            per_sec_target = max(10, round(duration_sec / max(1, len(plan_sections))))
+            words_per_sec = max(28, round(target_words / max(1, len(plan_sections))))
+            sections: list[dict[str, Any]] = []
+            prev_titles: list[str] = []
+
+            for idx, psec in enumerate(plan_sections, start=1):
+                sec_title = str(psec.get("title", f"Part {idx}")).strip()
+                sec_goal = str(psec.get("goal", "")).strip()
+                sec_dur = max(10, int(psec.get("estimated_duration_sec") or per_sec_target))
+                sec_words = max(28, round((sec_dur / 60.0) * 140))
+                if duration_sec <= 90:
+                    sec_words = words_per_sec
+                relevant_fact = facts_list[(idx - 1) % len(facts_list)] if facts_list else ""
+                prompt = (
+                    f"Write ONLY the spoken narration paragraph (no headings, no bullets, no JSON, no stage directions) "
+                    f"in {project.language} for section {idx}/{len(plan_sections)} titled '{sec_title}' "
+                    f"of an engaging {project.audience} educational video on '{subject}' ({project.category}).\n"
+                    f"Section goal: {sec_goal}\n"
+                    f"Target length: approximately {sec_words} words.\n"
+                    + (f"Key fact to weave in: {relevant_fact}\n" if relevant_fact else "")
+                    + (f"Already covered (do not repeat): {', '.join(prev_titles)}\n" if prev_titles else "")
+                    + (f"Continuity context: {continuity_context}\n" if continuity_context and idx == 1 else "")
+                    + (f"Extra instructions: {project.additional_instructions}\n" if project.additional_instructions else "")
                 )
-            else:
-                full_text = "\n\n".join(str(s.get("narration", "")) for s in sections)
-                md = f"# {raw.get('title', subject)}\n\n" + "\n\n".join(
-                    f"## {s.get('title', 'Section')}\n\n{s.get('narration', '')}" for s in sections
+                try:
+                    resp = self.llm.generate(
+                        prompt=prompt,
+                        system_prompt=f"You are an expert documentary scriptwriter. Write clear, vivid spoken narration in {project.language}.",
+                        temperature=0.55,
+                        max_tokens=max(220, min(700, sec_words * 3)),
+                    )
+                    narration = " ".join(resp.text.replace("#", "").replace("*", "").split())
+                except Exception:
+                    narration = relevant_fact or f"In this section, we explore {sec_title} and how it shapes {subject}."
+                if len(narration.split()) < max(12, sec_words // 3):
+                    narration = (
+                        f"{narration} {relevant_fact} "
+                        f"Understanding {sec_title.lower()} reveals why {subject} behaves this way in the real world."
+                    ).strip()
+                sections.append(
+                    {
+                        "section_number": idx,
+                        "title": sec_title,
+                        "narration": narration,
+                        "estimated_duration_sec": sec_dur,
+                    }
                 )
-                script_data = {
-                    "title": raw.get("title", subject),
-                    "language": project.language,
-                    "audience": project.audience,
-                    "provider": self.llm.provider_name,
-                    "is_mock": False,
-                    "sections": sections,
-                    "full_narration": full_text,
-                    "markdown": md,
-                }
+                prev_titles.append(sec_title)
+
+            full_text = "\n\n".join(str(s.get("narration", "")) for s in sections)
+            md = f"# {subject}\n\n" + "\n\n".join(
+                f"## {s.get('title', 'Section')}\n\n{s.get('narration', '')}" for s in sections
+            )
+            script_data = {
+                "title": subject,
+                "language": project.language,
+                "audience": project.audience,
+                "provider": self.llm.provider_name,
+                "is_mock": False,
+                "sections": sections,
+                "full_narration": full_text,
+                "markdown": md,
+            }
 
         word_count = len(script_data["full_narration"].split())
         est_duration = max(30, round((word_count / 140.0) * 60))

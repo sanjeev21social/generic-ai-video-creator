@@ -19,6 +19,8 @@ A modular, local-first, multi-agent AI video creation platform that generates na
 - [Hardware Inspection & Model Recommendations](docs/hardware-and-models.md) — Verified Apple M2 specs, installed vs. missing tools, local LLM/TTS recommendations, memory budget, and honest limitations.
 - [Phased Development Plan](docs/development-plan.md) — 10-phase roadmap, exit criteria, and completion status.
 - [Windows 10/11 Installation Guide](docs/windows-installation.md) — 8 GB RAM CPU-first setup using PowerShell scripts.
+- [Remotion & Optional Manim Setup](docs/remotion-and-manim-setup.md) — Real programmatic motion-graphics engine, 10 reusable templates, and Black Hole demo command.
+- [Development Status](DEVELOPMENT_STATUS.md) — Live stage-by-stage progress tracker.
 - [Environment Configuration Guide](docs/environment-configuration.md) — `.env` variables, `AI_PROVIDER`, `AI_MODEL=qwen2.5:1.5b`, and zero-cost locks.
 - [Ollama Setup](docs/ollama-setup.md) · [Model Installation](docs/model-installation.md) · [Local TTS Setup](docs/local-tts-setup.md)
 - [Video Generation Guide](docs/video-generation-guide.md) · [Troubleshooting](docs/troubleshooting.md) · [Future Paid Providers](docs/future-paid-providers.md)

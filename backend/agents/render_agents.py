@@ -114,6 +114,7 @@ class VideoEditingAgent:
             except Exception:
                 beats_manifest = {}
 
+        is_remotion = getattr(self.video, "provider_name", "") == "remotion"
         scenes_input: list[dict[str, Any]] = []
         missing_scenes: list[int] = []
         total_est = 0.0
@@ -124,6 +125,22 @@ class VideoEditingAgent:
             # Match the inter-scene pause baked into narration_master.wav so captions & beats stay tightly synced
             scene_dur = base_dur + (pause_between_scenes if s_idx < total_scenes - 1 else 0.0)
             total_est += scene_dur
+
+            if is_remotion:
+                scenes_input.append(
+                    {
+                        "scene_number": scene.scene_number,
+                        "duration_sec": scene_dur,
+                        "title": scene.overlay_text or f"Scene {scene.scene_number}",
+                        "overlay_text": scene.overlay_text or f"Scene {scene.scene_number}",
+                        "narration_text": scene.narration_text,
+                        "keywords": scene.animation_spec_json.get("keywords", []),
+                        "structured_scene": scene.animation_spec_json.get("structured_scene"),
+                        "motion_effect": scene.animation_spec_json.get("motion_effect", "zoom_in_slow"),
+                        "transition": scene.animation_spec_json.get("transition", "fade"),
+                    }
+                )
+                continue
 
             beat_entries = beats_manifest.get(str(scene.scene_number)) or []
             valid_beats = [b for b in beat_entries if Path(str(b.get("image_path", ""))).exists()]
@@ -190,9 +207,18 @@ class VideoEditingAgent:
             "burn_subtitles": burn_subtitles,
         }
         try:
-            render_res: RenderResult = self.video.render_video(**render_kwargs, enable_waveform=enable_waveform)
+            render_res: RenderResult = self.video.render_video(
+                **render_kwargs,
+                enable_waveform=enable_waveform,
+                topic=project.topic,
+                category=project.category,
+                language=project.language,
+            )
         except TypeError:
-            render_res = self.video.render_video(**render_kwargs)
+            try:
+                render_res = self.video.render_video(**render_kwargs, enable_waveform=enable_waveform)
+            except TypeError:
+                render_res = self.video.render_video(**render_kwargs)
 
         # Write YouTube metadata regardless of whether FFmpeg is installed locally
         yt_meta = _build_youtube_metadata(project, storyboard, scene_durations or {})
@@ -285,14 +311,17 @@ class FinalQualityAgent:
             "requested_duration_sec": project.duration_target_sec,
             "actual_duration_sec": res.duration_sec or (voice_info or {}).get("total_duration_sec", 0.0),
             "resolution": res.resolution or project.aspect_ratio,
+            "fps": res.fps or 24.0,
             "codec": res.codec,
+            "render_engine": res.provider_name,
             "is_playable_mp4": res.is_playable_mp4,
             "is_mock_video": res.is_mock,
             "audio_status": "ok" if audio_ok else ("partial_or_failed" if voice_info else "missing"),
             "audio_engine": (voice_info or {}).get("engine", "none"),
+            "audio_errors": (voice_info or {}).get("errors", []),
             "subtitle_status": (subtitle_info or {}).get("sync_status", "missing"),
             "missing_scenes": missing_scenes,
-            "rendering_status": "completed_mp4" if res.is_playable_mp4 else ("mock_manifest" if res.is_mock else "pending_ffmpeg_install"),
+            "rendering_status": "completed_mp4" if res.is_playable_mp4 else ("mock_manifest" if res.is_mock else "pending_engine_install"),
             "final_file_location": str(res.output_path) if res.output_path else None,
             "generation_cost_usd": paid_total,
             "warnings": res.warnings,
