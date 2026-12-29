@@ -113,6 +113,7 @@ def test_phase8_langgraph_full_pipeline_and_checkpoint_recovery(client: TestClie
             "research_provider": "mock",
             "tts_provider": "mock",
             "video_provider": "mock",
+            "include_subtitles": True,
             "auto_approve_checkpoints": True,
         },
     )

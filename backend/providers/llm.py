@@ -17,7 +17,7 @@ class LLMProviderError(RuntimeError):
 
 
 def _extract_json_object(text: str) -> dict[str, Any]:
-    """Extract and parse a JSON object even if wrapped in markdown fences."""
+    """Extract and parse a JSON object even if wrapped in markdown fences or containing raw newlines."""
     cleaned = text.strip()
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL)
     if fenced:
@@ -27,7 +27,11 @@ def _extract_json_object(text: str) -> dict[str, Any]:
         end = cleaned.rfind("}")
         if start != -1 and end > start:
             cleaned = cleaned[start : end + 1]
-    parsed = json.loads(cleaned)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError:
+        # Strict=False tolerates raw control chars/newlines emitted by small local models (e.g., Hindi text)
+        parsed = json.loads(cleaned, strict=False)
     if not isinstance(parsed, dict):
         raise ValueError("LLM JSON response must be an object.")
     return parsed

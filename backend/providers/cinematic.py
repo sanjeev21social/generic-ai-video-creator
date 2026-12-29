@@ -456,7 +456,7 @@ class CinematicHybridVideoProvider(VideoGenerationProvider):
         concat_list = temp_dir / "cin_concat.txt"
         if used_xfade and chunk_paths:
             if len(chunk_paths) == 1:
-                chunk_paths[0].rename(silent_video)
+                chunk_paths[0].replace(silent_video)
             else:
                 concat_list.write_text("\n".join(f"file '{escape_concat_path(p)}'" for p in chunk_paths), encoding="utf-8")
                 subprocess.run(

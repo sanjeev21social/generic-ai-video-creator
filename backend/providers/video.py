@@ -182,7 +182,10 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
                     time.sleep(2)
         if res is None or res.returncode != 0:
             return VideoProbeResult(exists=True, size_bytes=size_bytes)
-        data = json.loads(res.stdout or "{}")
+        try:
+            data = json.loads(res.stdout or "{}")
+        except json.JSONDecodeError:
+            return VideoProbeResult(exists=True, size_bytes=size_bytes)
         fmt = data.get("format", {})
         streams = data.get("streams", [])
         vstream = next((s for s in streams if s.get("codec_type") == "video"), {})
@@ -376,7 +379,7 @@ class LocalFFmpegVideoProvider(VideoGenerationProvider):
         concat_list = temp_dir / "concat.txt"
         if used_xfade and chunk_paths:
             if len(chunk_paths) == 1:
-                chunk_paths[0].rename(silent_video)
+                chunk_paths[0].replace(silent_video)
             else:
                 concat_list.write_text(
                     "\n".join(f"file '{escape_concat_path(p)}'" for p in chunk_paths), encoding="utf-8"

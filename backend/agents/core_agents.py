@@ -327,25 +327,49 @@ class TopicPlannerAgent:
         self, project: Project, research: ResearchDocument | None = None, job_id: str | None = None
     ) -> dict[str, Any]:
         self.guard.authorize(self.llm, project=project, user_approved=True)
-        if self.llm.execution_mode == "mock":
+        use_exact_script, user_context = _parse_user_context(project.additional_instructions)
+        if use_exact_script and user_context:
+            plan = {
+                "topic": project.topic,
+                "language": project.language,
+                "audience": project.audience,
+                "video_type": project.video_type,
+                "sections": [
+                    {
+                        "section_number": s["section_number"],
+                        "title": s["title"],
+                        "estimated_duration_sec": s["estimated_duration_sec"],
+                        "goal": "Deliver user-provided narration segment.",
+                    }
+                    for s in _split_user_script_into_sections(user_context, project.duration_target_sec, project.topic)
+                ],
+                "provider": "user_provided_script",
+                "is_mock": False,
+            }
+        elif self.llm.execution_mode == "mock":
             plan = self._build_default_outline(project)
         else:
             lang_rule = build_language_directive(project.language)
             prompt = (
-                f"Create a structured video outline in {project.language} for a "
+                f"Create a compact 5-section video outline in {project.language} for a "
                 f"{project.duration_target_sec}-second video on '{project.topic}' "
                 f"(category: {project.category}, audience: {project.audience}). "
-                f"Research summary: {(research.summary if research else '')[:800]}. "
+                f"Keep each title under 6 words and each goal under 12 words. "
                 f"{lang_rule}\n"
                 "Return JSON: {\"sections\": [{\"section_number\": 1, \"title\": \"...\", "
                 "\"estimated_duration_sec\": 30, \"goal\": \"...\"}]}"
             )
-            data = self.llm.generate_json(
-                prompt=prompt,
-                system_prompt=lang_rule,
-                max_tokens=1024,
-            )
-            sections = data.get("sections")
+            try:
+                data = self.llm.generate_json(
+                    prompt=prompt,
+                    system_prompt=lang_rule,
+                    max_tokens=1536,
+                )
+                sections = data.get("sections")
+            except Exception:
+                # Small local models (qwen2.5:1.5b) occasionally emit truncated JSON in Hindi/non-Latin scripts.
+                # Fall back cleanly to the structured default outline so the pipeline keeps running!
+                sections = None
             plan = (
                 {
                     "topic": project.topic,
@@ -396,8 +420,11 @@ class TopicPlannerAgent:
                 "Return JSON: {\"chapters\": [{\"chapter_number\": 1, \"title\": \"...\", "
                 "\"summary\": \"...\", \"key_concepts\": [\"...\"], \"estimated_duration_sec\": 300}]}"
             )
-            data = self.llm.generate_json(prompt=prompt, max_tokens=1800)
-            raw_chapters = data.get("chapters")
+            try:
+                data = self.llm.generate_json(prompt=prompt, max_tokens=2048)
+                raw_chapters = data.get("chapters")
+            except Exception:
+                raw_chapters = None
             items = (
                 raw_chapters
                 if isinstance(raw_chapters, list) and len(raw_chapters) >= 2

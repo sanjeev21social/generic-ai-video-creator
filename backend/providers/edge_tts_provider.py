@@ -5,6 +5,7 @@ German, and many other languages, then converts to 22050 Hz mono PCM WAV via FFm
 """
 
 import importlib.util
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -151,6 +152,7 @@ class EdgeTTSProvider(TTSProvider):
                 text=True,
                 check=False,
                 timeout=180,
+                env={**os.environ, "PYTHONUTF8": "1"},
             )
             if res.returncode != 0 or not tmp_mp3.exists() or tmp_mp3.stat().st_size == 0:
                 detail = (res.stderr or res.stdout or "").strip()[:240]

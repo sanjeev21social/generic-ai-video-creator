@@ -103,6 +103,8 @@ class VideoPipelineOrchestrator:
         )
         if research is not None:
             done.append("research")
+        if (Path(project.output_dir) / "metadata" / "roadmap.json").exists():
+            done.append("plan")
         script = self.session.scalar(
             select(Script).where(Script.project_id == project.id, Script.chapter_id == ch_id)
         )
