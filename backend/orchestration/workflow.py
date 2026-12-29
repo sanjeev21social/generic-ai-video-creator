@@ -125,9 +125,10 @@ class VideoPipelineOrchestrator:
         auto_approve_checkpoints: bool = False,
         force_stages: set[str] | None = None,
         quality_preset: str | None = None,
-        burn_subtitles: bool = True,
+        burn_subtitles: bool = False,
+        include_subtitles: bool = False,
         enable_web_visuals: bool = True,
-        enable_waveform: bool = True,
+        enable_waveform: bool = False,
     ) -> dict[str, Any]:
         if not project.output_dir_confirmed or not project.output_dir:
             raise PolicyViolationError("Output directory must be confirmed before running pipeline.")
@@ -311,6 +312,20 @@ class VideoPipelineOrchestrator:
         def node_subtitles(state: PipelineState) -> PipelineState:
             if state.get("stopped_for_approval"):
                 return state
+            if not include_subtitles and not burn_subtitles:
+                return {
+                    **state,
+                    "subtitle_info": {
+                        "srt_path": None,
+                        "vtt_path": None,
+                        "language": project.subtitle_language or project.language,
+                        "cue_count": 0,
+                        "sync_status": "disabled_by_user",
+                        "warnings": [],
+                    },
+                    "completed_stages": [*state.get("completed_stages", []), "subtitles"],
+                    "current_stage": "subtitles",
+                }
             sb = _latest_storyboard()
             if sb is None:
                 return state
@@ -336,7 +351,11 @@ class VideoPipelineOrchestrator:
             voice_info = state.get("voice_info") or {}
             sub_info = state.get("subtitle_info") or {}
             master = Path(voice_info["master_audio_path"]) if voice_info.get("master_audio_path") else None
-            srt = Path(sub_info["srt_path"]) if sub_info.get("srt_path") else None
+            srt = (
+                Path(sub_info["srt_path"])
+                if (burn_subtitles and sub_info.get("srt_path"))
+                else None
+            )
             bundle = VideoEditingAgent(self.session, video_prov, music_prov, self.storage).run(
                 project,
                 sb,

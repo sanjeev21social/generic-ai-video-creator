@@ -15,13 +15,13 @@ export function ProjectDetailsPage() {
   const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null } | null>(null);
   const [tab, setTab] = useState<'overview' | 'folders' | 'research' | 'script' | 'storyboard' | 'reports' | 'jobs'>('overview');
   const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('ollama');
-  const [ttsMode, setTtsMode] = useState<'local' | 'edge_tts' | 'mock'>('local');
-  const [videoEngine, setVideoEngine] = useState<'remotion' | 'local_ffmpeg'>('remotion');
+  const [ttsMode, setTtsMode] = useState<'local' | 'edge_tts' | 'mock'>('edge_tts');
+  const [videoEngine, setVideoEngine] = useState<'cinematic' | 'remotion' | 'local_ffmpeg'>('cinematic');
   const [qualityPreset, setQualityPreset] = useState<'lightweight_480p' | 'draft_720p_cpu' | 'standard_1080p'>('draft_720p_cpu');
   const [autoApprove, setAutoApprove] = useState(true);
-  const [burnSubtitles, setBurnSubtitles] = useState(true);
+  const [burnSubtitles, setBurnSubtitles] = useState(false);
   const [enableWebVisuals, setEnableWebVisuals] = useState(true);
-  const [enableWaveform, setEnableWaveform] = useState(true);
+  const [enableWaveform, setEnableWaveform] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +66,7 @@ export function ProjectDetailsPage() {
         quality_preset: qualityPreset,
         auto_approve_checkpoints: autoApprove,
         burn_subtitles: burnSubtitles,
+        include_subtitles: burnSubtitles,
         enable_web_visuals: enableWebVisuals,
         enable_waveform: enableWaveform,
       });
@@ -131,7 +132,8 @@ export function ProjectDetailsPage() {
             <option value="edge_tts">Edge TTS (Free Neural)</option>
             <option value="mock">Mock TTS (Silent WAV)</option>
           </select>
-          <select value={videoEngine} onChange={(e) => setVideoEngine(e.target.value as 'remotion' | 'local_ffmpeg')} className="text-xs" title="Motion graphics rendering engine">
+          <select value={videoEngine} onChange={(e) => setVideoEngine(e.target.value as 'cinematic' | 'remotion' | 'local_ffmpeg')} className="text-xs" title="Video rendering engine">
+            <option value="cinematic">Cinematic Documentary (B-Roll + SFX)</option>
             <option value="remotion">Remotion Motion Graphics</option>
             <option value="local_ffmpeg">FFmpeg Slideshow Fallback</option>
           </select>
@@ -145,14 +147,14 @@ export function ProjectDetailsPage() {
             <option value="draft_720p_cpu">720p 24fps (8GB Default)</option>
             <option value="standard_1080p">1080p 30fps HD</option>
           </select>
-          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Word-highlighted animated captions burned into the video">
+          <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Optional: burn animated subtitles into the video (leave off for clean cinema look)">
             <input
               type="checkbox"
               checked={burnSubtitles}
               onChange={(e) => setBurnSubtitles(e.target.checked)}
               className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
             />
-            Kinetic captions
+            Subtitles (optional)
           </label>
           <label className="flex items-center gap-1.5 text-[11px] text-slate-300 px-2" title="Mix free Wikimedia Commons photos with motion graphics (auto-falls back offline)">
             <input

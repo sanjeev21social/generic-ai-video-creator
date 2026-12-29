@@ -91,8 +91,8 @@ class VideoEditingAgent:
         subtitle_path: Path | None = None,
         scene_durations: dict[int, float] | None = None,
         quality_preset: str | None = None,
-        burn_subtitles: bool = True,
-        enable_waveform: bool = True,
+        burn_subtitles: bool = False,
+        enable_waveform: bool = False,
         job_id: str | None = None,
     ) -> dict[str, Any]:
         self.guard.authorize(self.video, project=project, user_approved=True)
@@ -114,7 +114,7 @@ class VideoEditingAgent:
             except Exception:
                 beats_manifest = {}
 
-        is_remotion = getattr(self.video, "provider_name", "") == "remotion"
+        is_rich_engine = getattr(self.video, "provider_name", "") in {"remotion", "cinematic"}
         scenes_input: list[dict[str, Any]] = []
         missing_scenes: list[int] = []
         total_est = 0.0
@@ -126,7 +126,7 @@ class VideoEditingAgent:
             scene_dur = base_dur + (pause_between_scenes if s_idx < total_scenes - 1 else 0.0)
             total_est += scene_dur
 
-            if is_remotion:
+            if is_rich_engine:
                 scenes_input.append(
                     {
                         "scene_number": scene.scene_number,
@@ -135,6 +135,7 @@ class VideoEditingAgent:
                         "overlay_text": scene.overlay_text or f"Scene {scene.scene_number}",
                         "narration_text": scene.narration_text,
                         "keywords": scene.animation_spec_json.get("keywords", []),
+                        "image_path": images_by_scene.get(scene.id),
                         "structured_scene": scene.animation_spec_json.get("structured_scene"),
                         "motion_effect": scene.animation_spec_json.get("motion_effect", "zoom_in_slow"),
                         "transition": scene.animation_spec_json.get("transition", "fade"),
@@ -304,7 +305,10 @@ class FinalQualityAgent:
         )
 
         audio_ok = bool(voice_info and voice_info.get("master_audio_path") and not voice_info.get("failed_segments"))
-        sub_ok = bool(subtitle_info and subtitle_info.get("srt_path") and subtitle_info.get("vtt_path"))
+        sub_status = (subtitle_info or {}).get("sync_status", "missing")
+        sub_ok = sub_status == "disabled_by_user" or bool(
+            subtitle_info and subtitle_info.get("srt_path") and subtitle_info.get("vtt_path")
+        )
         qa_report = {
             "project_id": project.id,
             "topic": project.topic,

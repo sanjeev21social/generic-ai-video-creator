@@ -29,6 +29,7 @@ from backend.providers.llm import (
     OllamaProvider,
     OpenAIProvider,
 )
+from backend.providers.cinematic import CinematicHybridVideoProvider
 from backend.providers.edge_tts_provider import EdgeTTSProvider
 from backend.providers.manim_provider import OptionalManimProvider
 from backend.providers.music import LocalMusicLibraryProvider
@@ -69,6 +70,7 @@ class ProviderRegistry:
                 "openai_image": OpenAIImageProvider,
             },
             "video": {
+                "cinematic": CinematicHybridVideoProvider,
                 "remotion": RemotionVideoProvider,
                 "local_ffmpeg": LocalFFmpegVideoProvider,
                 "mock": MockVideoProvider,

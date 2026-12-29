@@ -551,6 +551,7 @@ class LocalGraphicsProvider(ImageGenerationProvider):
         attribution: str = "",
         beat_label: str = "",
         reserve_caption_zone: bool = False,
+        minimal_text: bool = False,
         write_svg: bool = True,
     ) -> VisualAssetResult:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -639,10 +640,14 @@ class LocalGraphicsProvider(ImageGenerationProvider):
                 )
 
         draw = ImageDraw.Draw(base_rgba, "RGBA")
-        _draw_corner_hud(draw, width, height, accent)
-        _draw_top_badge(draw, width, height, category, scene_number, accent, beat_label=beat_label)
+        if not minimal_text:
+            _draw_corner_hud(draw, width, height, accent)
+            _draw_top_badge(draw, width, height, category, scene_number, accent, beat_label=beat_label)
 
-        if not reserve_caption_zone:
+        if minimal_text:
+            # Clean cinematic visual: zero cluttered plates/badges/paragraphs
+            pass
+        elif not reserve_caption_zone:
             # Lower-third caption plate (used when burned-in ASS kinetic captions are disabled)
             plate_top = int(height * 0.72)
             draw.rectangle([0, plate_top, width, height], fill=(2, 6, 23, 212))
@@ -670,7 +675,7 @@ class LocalGraphicsProvider(ImageGenerationProvider):
             draw.text((width // 2 + 2, int(height * 0.72) + 2), wrapped_head, fill=(0, 0, 0, 180), font=f_head, anchor="mm")
             draw.text((width // 2, int(height * 0.72)), wrapped_head, fill=(248, 250, 252), font=f_head, anchor="mm")
 
-        if attribution:
+        if attribution and not minimal_text:
             f_attr = _load_font(max(10, height // 66), bold=False)
             draw.text(
                 (width - int(width * 0.045), height - int(height * 0.032)),

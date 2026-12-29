@@ -39,10 +39,15 @@ export const BlackHoleScene: React.FC<{scene: StructuredSceneSpec}> = ({scene}) 
   }, []);
 
   const lensingRays = [-1.45, -1.05, -0.68, 0.68, 1.05, 1.45];
-  const labelPhase = interpolate(frame, [fps * 0.4, fps * 1.4], [0, 1], {
+  const labelIn = interpolate(frame, [fps * 0.8, fps * 1.5], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
+  const labelOut = interpolate(frame, [fps * 5.2, fps * 6.2], [1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const labelPhase = labelIn * labelOut;
 
   const combinedText = `${scene.title} ${scene.narration_text}`.toLowerCase();
   const emphasizeLensing = combinedText.includes('lens') || combinedText.includes('bend');

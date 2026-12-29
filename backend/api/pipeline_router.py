@@ -73,9 +73,10 @@ class StageRunRequest(BaseModel):
     chapter_id: str | None = None
     auto_approve_checkpoints: bool = False
     quality_preset: str | None = None
-    burn_subtitles: bool = True
+    burn_subtitles: bool = False
+    include_subtitles: bool = False
     enable_web_visuals: bool = True
-    enable_waveform: bool = True
+    enable_waveform: bool = False
     force_stages: list[str] = Field(default_factory=list)
 
 
@@ -356,6 +357,7 @@ def generate_chapter(chapter_id: str, body: StageRunRequest, db: Session = Depen
             force_stages=set(body.force_stages),
             quality_preset=body.quality_preset,
             burn_subtitles=body.burn_subtitles,
+            include_subtitles=body.include_subtitles,
             enable_web_visuals=body.enable_web_visuals,
             enable_waveform=body.enable_waveform,
         )
@@ -506,6 +508,7 @@ def run_full_pipeline(project_id: str, body: StageRunRequest, db: Session = Depe
             force_stages=set(body.force_stages),
             quality_preset=body.quality_preset,
             burn_subtitles=body.burn_subtitles,
+            include_subtitles=body.include_subtitles,
             enable_web_visuals=body.enable_web_visuals,
             enable_waveform=body.enable_waveform,
         )

@@ -1,8 +1,17 @@
-# Remotion & Optional Manim Setup (Zero-Cost, 8 GB RAM Windows)
+# Cinematic Hybrid, Remotion & Optional Manim Setup (Zero-Cost, 8 GB RAM Windows)
 
-The application now uses **Remotion** (React + TypeScript + SVG/CSS) as its primary programmatic motion-graphics engine, with **Manim Community** available as an optional scientific animation engine and **FFmpeg** for final audio/video assembly.
+The application now offers **three local zero-cost video engines** in the UI:
+1. **`Cinematic Documentary (B-Roll + SFX)`** *(new default in UI)* — Rapid 4–6s cuts mixing **real HD moving video B-roll** (NASA Video Library no-key + optional free Pexels/Pixabay keys), optional Remotion animated scientific scenes, Wikimedia photos with slow cinematic push-in, category-tuned color grading, subtle theatrical letterbox bars, **procedural cinema SFX** (opening sub-bass boom, transition whooshes, climax riser), ducked music, and kinetic karaoke `.ass` captions.
+2. **`Remotion Motion Graphics`** — Pure React + TypeScript + SVG animated scenes (10 reusable templates).
+3. **`FFmpeg Slideshow Fallback`** — Lightweight fallback renderer.
 
-## 1. Install Remotion Engine (Required for Motion Graphics)
+## Optional Free Stock Video Keys (For Non-Space Topics)
+
+- **NASA Image & Video Library:** Works automatically with **zero API key** (`$0.00`, public domain).
+- **Pexels Videos (optional, `$0.00`):** Create a free account at https://www.pexels.com/api/ and add `PEXELS_API_KEY=your_key` to your Windows `.env`.
+- **Pixabay Videos (optional, `$0.00`):** Create a free account at https://pixabay.com/api/docs/ and add `PIXABAY_API_KEY=your_key` to your Windows `.env`.
+
+## 1. Install Remotion Engine (Required for Motion Graphics & Hybrid Slots)
 
 From the repository root:
 

@@ -51,7 +51,7 @@ export function CreateVideoPage() {
   const [customCategory, setCustomCategory] = useState('');
   const [videoType, setVideoType] = useState<VideoType>('individual');
   const [durationMin, setDurationMin] = useState(5);
-  const [languagePreset, setLanguagePreset] = useState('');
+  const [languagePreset, setLanguagePreset] = useState('Hindi');
   const [customLanguage, setCustomLanguage] = useState('');
   const [subtitleSame, setSubtitleSame] = useState(true);
   const [subtitleLanguage, setSubtitleLanguage] = useState('');

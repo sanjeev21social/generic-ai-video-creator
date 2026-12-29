@@ -255,66 +255,51 @@ export const AnimatedHeader: React.FC<{
   title: string;
   sceneNumber: number;
   accentColor: string;
-}> = ({category, title, sceneNumber, accentColor}) => {
+}> = ({title, accentColor}) => {
   const frame = useCurrentFrame();
   const {fps, height} = useVideoConfig();
   const enter = spring({frame, fps, config: {damping: 16, stiffness: 120}});
-  const y = interpolate(enter, [0, 1], [-24, 0]);
-  const op = interpolate(enter, [0, 1], [0, 1]);
+  // Show cleanly as a brief cinematic intro sting (~3.5s), then fade OUT so visuals stay uncluttered!
+  const holdEnd = Math.round(fps * 3.0);
+  const fadeEnd = Math.round(fps * 3.8);
+  const exit = interpolate(frame, [holdEnd, fadeEnd], [1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const y = interpolate(enter, [0, 1], [-16, 0]);
+  const op = interpolate(enter, [0, 1], [0, 1]) * exit;
+  if (op <= 0.01) return null;
 
   return (
     <div
       style={{
         position: 'absolute',
-        top: Math.round(height * 0.045),
-        left: Math.round(height * 0.055),
-        right: Math.round(height * 0.055),
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
+        top: Math.round(height * 0.055),
+        left: Math.round(height * 0.06),
+        right: Math.round(height * 0.06),
         transform: `translateY(${y}px)`,
         opacity: op,
         pointerEvents: 'none',
       }}
     >
-      <div style={{display: 'flex', alignItems: 'center', gap: 10}}>
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '5px 14px',
-            borderRadius: 999,
-            backgroundColor: 'rgba(2, 6, 23, 0.72)',
-            border: `1.5px solid ${accentColor}`,
-            color: '#e2e8f0',
-            fontSize: Math.max(13, Math.round(height * 0.02)),
-            fontWeight: 700,
-            letterSpacing: 1.8,
-            textTransform: 'uppercase',
-            fontFamily: 'system-ui, -apple-system, Segoe UI, Arial, sans-serif',
-          }}
-        >
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              backgroundColor: accentColor,
-            }}
-          />
-          {category} · PART {String(sceneNumber).padStart(2, '0')}
-        </span>
-      </div>
       <div
         style={{
-          fontSize: Math.max(24, Math.round(height * 0.048)),
-          fontWeight: 800,
+          width: 44,
+          height: 3,
+          borderRadius: 2,
+          backgroundColor: accentColor,
+          marginBottom: 10,
+        }}
+      />
+      <div
+        style={{
+          fontSize: Math.max(22, Math.round(height * 0.042)),
+          fontWeight: 700,
           color: '#f8fafc',
-          textShadow: '0 4px 18px rgba(0,0,0,0.75)',
+          textShadow: '0 4px 18px rgba(0,0,0,0.8)',
           fontFamily: 'system-ui, -apple-system, Segoe UI, Arial, sans-serif',
-          letterSpacing: -0.4,
-          maxWidth: '78%',
+          letterSpacing: -0.3,
+          maxWidth: '72%',
         }}
       >
         {title}
@@ -328,20 +313,29 @@ export const AnimatedLabelsLayer: React.FC<{
 }> = ({overlays}) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
-  const labels = overlays.filter((o) => o.role === 'label' || o.role === 'callout' || o.role === 'stat');
-  const leftLabels = labels.filter((l) => l.position === 'left');
-  const rightLabels = labels.filter((l) => l.position !== 'left');
+  // Keep video cinematic & breathable: max 2 brief callouts, auto-fading out after 4s
+  const labels = overlays
+    .filter((o) => o.role === 'label' || o.role === 'callout' || o.role === 'stat')
+    .slice(0, 2);
+  const leftLabels = labels.filter((_, i) => i === 0);
+  const rightLabels = labels.filter((_, i) => i === 1);
 
   const renderChip = (item: TextOverlaySpec, idx: number, side: 'left' | 'right') => {
     const startFrame = Math.round(item.start_sec * fps);
     const localFrame = frame - startFrame;
-    if (localFrame < 0) return null;
+    const holdDur = Math.round((item.duration_sec || 3.8) * fps);
+    const fadeOutDur = Math.round(fps * 0.6);
+    if (localFrame < 0 || localFrame > holdDur + fadeOutDur) return null;
     const enter = spring({
       frame: localFrame,
       fps,
       config: {damping: 14, stiffness: 130},
     });
-    const tx = interpolate(enter, [0, 1], [side === 'left' ? -30 : 30, 0]);
+    const exit = interpolate(localFrame, [holdDur, holdDur + fadeOutDur], [1, 0], {
+      extrapolateLeft: 'clamp',
+      extrapolateRight: 'clamp',
+    });
+    const tx = interpolate(enter, [0, 1], [side === 'left' ? -24 : 24, 0]);
     const color = item.color || (side === 'left' ? '#38bdf8' : '#fbbf24');
     return (
       <div
@@ -349,25 +343,24 @@ export const AnimatedLabelsLayer: React.FC<{
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 10,
-          padding: '8px 14px',
-          borderRadius: 12,
-          backgroundColor: 'rgba(2, 6, 23, 0.78)',
-          border: `1.5px solid ${color}`,
-          boxShadow: `0 0 18px ${color}33`,
+          gap: 8,
+          padding: '6px 12px',
+          borderRadius: 10,
+          backgroundColor: 'rgba(2, 6, 23, 0.68)',
+          border: `1px solid ${color}`,
           transform: `translateX(${tx}px)`,
-          opacity: enter,
-          maxWidth: Math.round(width * 0.25),
+          opacity: enter * exit,
+          maxWidth: Math.round(width * 0.23),
           color: '#f8fafc',
-          fontSize: Math.max(13, Math.round(height * 0.021)),
-          fontWeight: 700,
+          fontSize: Math.max(12, Math.round(height * 0.019)),
+          fontWeight: 600,
           fontFamily: 'system-ui, -apple-system, Segoe UI, Arial, sans-serif',
         }}
       >
         <span
           style={{
-            width: 8,
-            height: 8,
+            width: 7,
+            height: 7,
             borderRadius: '50%',
             backgroundColor: color,
             flexShrink: 0,

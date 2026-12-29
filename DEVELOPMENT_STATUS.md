@@ -20,7 +20,8 @@ Last Updated: 2026-12-28
 | 4 | Remotion & optional Manim providers + registry | Done | Scene-by-scene `SingleScene` low-RAM rendering + resume cache + optional Manim splicing + free `edge_tts` neural TTS |
 | 5 | Fix TTS logging & integrate full pipeline + UI | Done | Logged real TTS errors in `VoiceGenerationAgent` & `FinalQualityAgent`, engine & Edge TTS dropdowns in UI |
 | 6 | 30–60s "What Happens Inside a Black Hole?" demo MP4 | Code Ready (Pending Windows Run) | Install skipped per user instruction; run `.\scripts\render_black_hole_demo.ps1` on Windows after `npm --prefix remotion install` |
-| 7 | Tests, README & installation docs | Done | Added `tests/unit/test_motion_graphics.py` (incl. Edge TTS tests), updated `docs/remotion-and-manim-setup.md` and `README.md` |
+| 7 | Tests, README & installation docs | Done | Added `tests/unit/test_motion_graphics.py` (incl. Edge TTS tests) + `tests/unit/test_cinematic.py` |
+| 8 | Cinematic Hybrid Engine (Real HD B-Roll + SFX + Grading) | Done | `broll.py` (NASA no-key + optional Pexels/Pixabay free keys), `sfx.py` (procedural whoosh/impact/riser/pop), `cinematic.py` (4–6s shots, color grade, letterbox, Remotion intercuts, `xfade`, SFX + `.ass` captions) |
 
 ## Pending Windows Verification
 Per user request, package installations were skipped on macOS. Run on Windows:

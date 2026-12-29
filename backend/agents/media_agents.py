@@ -514,6 +514,7 @@ class MediaGenerationAgent:
                         "attribution": fetched.attribution if fetched else "",
                         "beat_label": f"SCENE {scene.scene_number:02d} • {b_idx + 1}/{len(beats)}" if len(beats) > 1 else f"SCENE {scene.scene_number:02d}",
                         "reserve_caption_zone": burn_subtitles,
+                        "minimal_text": True,
                         "write_svg": (b_idx == 0),
                     }
 

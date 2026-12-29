@@ -19,15 +19,26 @@ _DEFAULT_VOICES: dict[str, str] = {
     "english": "en-US-AndrewNeural",
     "hindi": "hi-IN-MadhurNeural",
     "hinglish": "en-IN-PrabhatNeural",
+    "marathi": "mr-IN-ManoharNeural",
+    "gujarati": "gu-IN-NiranjanNeural",
+    "punjabi": "pa-IN-OjasNeural",
+    "urdu": "ur-PK-AsadNeural",
+    "kannada": "kn-IN-GaganNeural",
+    "malayalam": "ml-IN-MidhunNeural",
     "spanish": "es-ES-AlvaroNeural",
     "french": "fr-FR-HenriNeural",
     "german": "de-DE-ConradNeural",
+    "italian": "it-IT-DiegoNeural",
+    "russian": "ru-RU-DmitryNeural",
     "bengali": "bn-IN-BashkarNeural",
     "tamil": "ta-IN-ValluvarNeural",
     "telugu": "te-IN-MohanNeural",
     "portuguese": "pt-BR-AntonioNeural",
     "arabic": "ar-SA-HamedNeural",
     "japanese": "ja-JP-KeitaNeural",
+    "korean": "ko-KR-InJoonNeural",
+    "chinese": "zh-CN-YunxiNeural",
+    "mandarin": "zh-CN-YunxiNeural",
 }
 
 
@@ -87,10 +98,15 @@ class EdgeTTSProvider(TTSProvider):
         )
 
     def _pick_voice(self, language: str, requested_voice: str) -> str:
-        if requested_voice and "Neural" in requested_voice:
-            return requested_voice
         low = (language or "english").strip().lower()
-        return _DEFAULT_VOICES.get(low, _DEFAULT_VOICES["english"])
+        default_for_lang = _DEFAULT_VOICES.get(low, _DEFAULT_VOICES["english"])
+        # Only honor explicit Neural voice if it matches the selected language prefix
+        # (prevents an English voice saved on a project from speaking Hindi/Spanish/etc.)
+        if requested_voice and "Neural" in requested_voice:
+            target_prefix = default_for_lang.split("-")[0].lower()
+            if requested_voice.lower().startswith(target_prefix + "-"):
+                return requested_voice
+        return default_for_lang
 
     def synthesize(
         self,

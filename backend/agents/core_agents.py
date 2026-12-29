@@ -9,6 +9,7 @@ from backend.models import Chapter, Project, ResearchDocument, ResearchSource, S
 from backend.providers.cost_guard import ZeroCostGuard
 from backend.providers.interfaces import LLMProvider, ResearchProvider
 from backend.providers.storage import StorageProvider, get_storage_provider
+from backend.utils.language import build_language_directive, needs_language_rewrite
 
 
 class ResearchAgent:
@@ -217,15 +218,21 @@ class TopicPlannerAgent:
         if self.llm.execution_mode == "mock":
             plan = self._build_default_outline(project)
         else:
+            lang_rule = build_language_directive(project.language)
             prompt = (
                 f"Create a structured video outline in {project.language} for a "
                 f"{project.duration_target_sec}-second video on '{project.topic}' "
                 f"(category: {project.category}, audience: {project.audience}). "
                 f"Research summary: {(research.summary if research else '')[:800]}. "
+                f"{lang_rule}\n"
                 "Return JSON: {\"sections\": [{\"section_number\": 1, \"title\": \"...\", "
                 "\"estimated_duration_sec\": 30, \"goal\": \"...\"}]}"
             )
-            data = self.llm.generate_json(prompt=prompt, max_tokens=1024)
+            data = self.llm.generate_json(
+                prompt=prompt,
+                system_prompt=lang_rule,
+                max_tokens=1024,
+            )
             sections = data.get("sections")
             plan = (
                 {
@@ -544,28 +551,55 @@ class ScriptWriterAgent:
                 if duration_sec <= 90:
                     sec_words = words_per_sec
                 relevant_fact = facts_list[(idx - 1) % len(facts_list)] if facts_list else ""
+                lang_rule = build_language_directive(project.language)
                 prompt = (
+                    f"{lang_rule}\n"
                     f"Write ONLY the spoken narration paragraph (no headings, no bullets, no JSON, no stage directions) "
-                    f"in {project.language} for section {idx}/{len(plan_sections)} titled '{sec_title}' "
+                    f"for section {idx}/{len(plan_sections)} titled '{sec_title}' "
                     f"of an engaging {project.audience} educational video on '{subject}' ({project.category}).\n"
                     f"Section goal: {sec_goal}\n"
                     f"Target length: approximately {sec_words} words.\n"
-                    + (f"Key fact to weave in: {relevant_fact}\n" if relevant_fact else "")
+                    + (f"Fact to include (translate into {project.language} if needed): {relevant_fact}\n" if relevant_fact else "")
                     + (f"Already covered (do not repeat): {', '.join(prev_titles)}\n" if prev_titles else "")
                     + (f"Continuity context: {continuity_context}\n" if continuity_context and idx == 1 else "")
                     + (f"Extra instructions: {project.additional_instructions}\n" if project.additional_instructions else "")
+                    + f"\nREMINDER: {lang_rule}"
                 )
                 try:
                     resp = self.llm.generate(
                         prompt=prompt,
-                        system_prompt=f"You are an expert documentary scriptwriter. Write clear, vivid spoken narration in {project.language}.",
-                        temperature=0.55,
-                        max_tokens=max(220, min(700, sec_words * 3)),
+                        system_prompt=(
+                            f"You are an expert documentary scriptwriter. {lang_rule} "
+                            "Output ONLY spoken narration."
+                        ),
+                        temperature=0.5,
+                        max_tokens=max(240, min(800, sec_words * 4)),
                     )
                     narration = " ".join(resp.text.replace("#", "").replace("*", "").split())
                 except Exception:
-                    narration = relevant_fact or f"In this section, we explore {sec_title} and how it shapes {subject}."
-                if len(narration.split()) < max(12, sec_words // 3):
+                    narration = relevant_fact or f"{sec_title}: {subject}."
+
+                # Guardrail: small local models (qwen2.5:1.5b) often slip back into English.
+                # Automatically rewrite/translate the narration into the exact selected language!
+                if narration and needs_language_rewrite(narration, project.language):
+                    try:
+                        rewrite = self.llm.generate(
+                            prompt=(
+                                f"{lang_rule}\n"
+                                f"Translate and rewrite the following narration strictly into {project.language}. "
+                                f"Output ONLY the translated narration in {project.language}:\n\n{narration}"
+                            ),
+                            system_prompt=f"You are a professional translator. {lang_rule}",
+                            temperature=0.25,
+                            max_tokens=max(280, min(900, sec_words * 5)),
+                        )
+                        candidate = " ".join(rewrite.text.replace("#", "").replace("*", "").split())
+                        if candidate:
+                            narration = candidate
+                    except Exception:
+                        pass
+
+                if len(narration.split()) < max(10, sec_words // 3) and project.language.strip().lower() == "english":
                     narration = (
                         f"{narration} {relevant_fact} "
                         f"Understanding {sec_title.lower()} reveals why {subject} behaves this way in the real world."
