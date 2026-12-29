@@ -72,14 +72,66 @@ class ResearchAgent:
     def run(self, project: Project, chapter: Chapter | None = None, job_id: str | None = None) -> ResearchDocument:
         self.guard.authorize(self.research_provider, project=project, user_approved=True)
         query_topic = f"{project.topic}: {chapter.title}" if chapter else project.topic
-        _, user_context = _parse_user_context(project.additional_instructions)
-        result = self.research_provider.research(
-            topic=query_topic,
-            category=project.category,
-            language=project.language,
-        )
+        use_exact_script, user_context = _parse_user_context(project.additional_instructions)
+        if use_exact_script and user_context:
+            from backend.providers.interfaces import ResearchFact, ResearchResult, ResearchSourceItem
+
+            ctx_chunks = [c.strip() for c in user_context.split("\n\n") if c.strip()][:8]
+            result = ResearchResult(
+                topic=query_topic,
+                language=project.language,
+                summary=user_context[:1200],
+                facts=[
+                    ResearchFact(statement=chunk[:420], source_url="user://provided-context", confidence="user_provided")
+                    for chunk in ctx_chunks
+                ],
+                uncertain_claims=[],
+                sources=[
+                    ResearchSourceItem(
+                        title="User-Provided Exact Script",
+                        url="user://provided-context",
+                        source_language=project.language,
+                        credibility_note="Provided directly by the user.",
+                    )
+                ],
+                provider_name="user_context",
+                is_mock=False,
+            )
+        else:
+            try:
+                result = self.research_provider.research(
+                    topic=query_topic,
+                    category=project.category,
+                    language=project.language,
+                )
+            except Exception as exc:
+                if not user_context:
+                    raise
+                from backend.providers.interfaces import ResearchFact, ResearchResult, ResearchSourceItem
+
+                ctx_chunks = [c.strip() for c in user_context.split("\n\n") if c.strip()][:8]
+                result = ResearchResult(
+                    topic=query_topic,
+                    language=project.language,
+                    summary=user_context[:1200],
+                    facts=[
+                        ResearchFact(statement=chunk[:420], source_url="user://provided-context", confidence="user_provided")
+                        for chunk in ctx_chunks
+                    ],
+                    uncertain_claims=[f"Web lookup skipped/unavailable ({exc}); grounded on user-provided context."],
+                    sources=[
+                        ResearchSourceItem(
+                            title="User-Provided Context / Source Content",
+                            url="user://provided-context",
+                            source_language=project.language,
+                            credibility_note="Supplied directly by the user as primary topic grounding.",
+                        )
+                    ],
+                    provider_name="user_context",
+                    is_mock=False,
+                )
         # Prioritize user-supplied context/content so small local models stay strictly on topic!
-        if user_context:
+        if user_context and result.provider_name != "user_context":
             from backend.providers.interfaces import ResearchFact, ResearchSourceItem
 
             ctx_chunks = [c.strip() for c in user_context.split("\n\n") if c.strip()][:6]

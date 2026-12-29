@@ -66,51 +66,82 @@ class FreeWebResearchProvider(ResearchProvider):
                 message=f"Free web research unavailable ({exc}). Use RESEARCH_PROVIDER=mock offline.",
             )
 
+    def _search_wiki(
+        self, client: httpx.Client, wiki_lang: str, query: str, max_sources: int
+    ) -> tuple[list[ResearchSourceItem], list[ResearchFact], list[str]]:
+        search_url = (
+            f"https://{wiki_lang}.wikipedia.org/w/api.php"
+            f"?action=query&list=search&srsearch={quote(query)}&format=json&srlimit={max_sources}"
+        )
+        sources: list[ResearchSourceItem] = []
+        facts: list[ResearchFact] = []
+        summary_parts: list[str] = []
+        resp = client.get(search_url)
+        resp.raise_for_status()
+        hits = resp.json().get("query", {}).get("search", [])[:max_sources]
+        for hit in hits:
+            title = hit.get("title", "")
+            if not title:
+                continue
+            sum_url = f"https://{wiki_lang}.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}"
+            sresp = client.get(sum_url)
+            if sresp.status_code != 200:
+                continue
+            sdata = sresp.json()
+            extract = str(sdata.get("extract", "")).strip()
+            page_url = (
+                sdata.get("content_urls", {}).get("desktop", {}).get("page")
+                or f"https://{wiki_lang}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
+            )
+            sources.append(
+                ResearchSourceItem(
+                    title=title,
+                    url=page_url,
+                    source_language=wiki_lang,
+                    credibility_note="Wikipedia summary (verify primary citations for technical claims).",
+                )
+            )
+            if extract:
+                summary_parts.append(extract)
+                for sentence in extract.split(". ")[:3]:
+                    clean = sentence.strip().rstrip(".")
+                    if len(clean) > 25:
+                        facts.append(ResearchFact(statement=clean + ".", source_url=page_url, confidence="medium"))
+        return sources, facts, summary_parts
+
     def research(
         self, topic: str, category: str, language: str, max_sources: int = 5
     ) -> ResearchResult:
         wiki_lang = _language_to_wiki_code(language)
-        search_url = (
-            f"https://{wiki_lang}.wikipedia.org/w/api.php"
-            f"?action=query&list=search&srsearch={quote(topic)}&format=json&srlimit={max_sources}"
-        )
         headers = {"User-Agent": _WIKI_USER_AGENT}
+
+        # Build clean fallback queries for bilingual titles like "How Did the Universe Begin? | ब्रह्मांड..."
+        raw_parts = [p.strip() for p in topic.replace("|", "\n").replace("—", "\n").splitlines() if p.strip()]
+        candidates: list[tuple[str, str]] = [(wiki_lang, topic.strip())]
+        for part in raw_parts:
+            clean_part = part.strip("?।! ")
+            if clean_part and (wiki_lang, clean_part) not in candidates:
+                candidates.append((wiki_lang, clean_part))
+        # Always try English Wikipedia as a fallback when a non-English query yields zero hits
+        if wiki_lang != "en":
+            candidates.append(("en", topic.strip()))
+            for part in raw_parts:
+                clean_part = part.strip("?।! ")
+                if clean_part and clean_part.isascii() and ("en", clean_part) not in candidates:
+                    candidates.append(("en", clean_part))
+
         sources: list[ResearchSourceItem] = []
         facts: list[ResearchFact] = []
         summary_parts: list[str] = []
 
         with httpx.Client(timeout=self.timeout_seconds, headers=headers) as client:
-            resp = client.get(search_url)
-            resp.raise_for_status()
-            hits = resp.json().get("query", {}).get("search", [])[:max_sources]
-            for hit in hits:
-                title = hit.get("title", "")
-                if not title:
+            for lang_code, query in candidates:
+                try:
+                    sources, facts, summary_parts = self._search_wiki(client, lang_code, query, max_sources)
+                    if sources:
+                        break
+                except Exception:
                     continue
-                sum_url = f"https://{wiki_lang}.wikipedia.org/api/rest_v1/page/summary/{quote(title.replace(' ', '_'))}"
-                sresp = client.get(sum_url)
-                if sresp.status_code != 200:
-                    continue
-                sdata = sresp.json()
-                extract = str(sdata.get("extract", "")).strip()
-                page_url = (
-                    sdata.get("content_urls", {}).get("desktop", {}).get("page")
-                    or f"https://{wiki_lang}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
-                )
-                sources.append(
-                    ResearchSourceItem(
-                        title=title,
-                        url=page_url,
-                        source_language=wiki_lang,
-                        credibility_note="Wikipedia summary (verify primary citations for technical claims).",
-                    )
-                )
-                if extract:
-                    summary_parts.append(extract)
-                    for sentence in extract.split(". ")[:3]:
-                        clean = sentence.strip().rstrip(".")
-                        if len(clean) > 25:
-                            facts.append(ResearchFact(statement=clean + ".", source_url=page_url, confidence="medium"))
 
         if not sources:
             raise RuntimeError(
