@@ -64,6 +64,7 @@ export function CreateVideoPage() {
   const [musicEnabled, setMusicEnabled] = useState(false);
   const [musicTrackId, setMusicTrackId] = useState('');
   const [additionalInstructions, setAdditionalInstructions] = useState('');
+  const [useExactScript, setUseExactScript] = useState(false);
   const [outputDir, setOutputDir] = useState('');
   const [outputValidation, setOutputValidation] = useState<DirectoryValidation | null>(null);
   const [outputConfirmed, setOutputConfirmed] = useState(false);
@@ -133,7 +134,10 @@ export function CreateVideoPage() {
         aspect_ratio: aspectRatio,
         music_enabled: musicEnabled,
         music_track_id: musicEnabled && musicTrackId ? musicTrackId : null,
-        additional_instructions: additionalInstructions.trim(),
+        additional_instructions:
+          useExactScript && additionalInstructions.trim()
+            ? `[USE_EXACT_SCRIPT]\n${additionalInstructions.trim()}`
+            : additionalInstructions.trim(),
         output_base_dir: outputValidation.path,
         output_dir_confirmed: true,
         zero_cost_mode: true,
@@ -437,15 +441,24 @@ export function CreateVideoPage() {
               />
             )}
           </div>
-          <div className="md:col-span-2">
-            <label className="label">Additional Instructions</label>
+          <div className="md:col-span-2 space-y-2">
+            <label className="label">Optional Content / Context / Script (Recommended for Best Accuracy)</label>
             <textarea
-              rows={3}
+              rows={5}
               value={additionalInstructions}
               onChange={(e) => setAdditionalInstructions(e.target.value)}
-              placeholder="Tone, pacing, terminology preferences, things to emphasize or avoid..."
+              placeholder="Paste your topic notes, key facts, story outline, or full script (in Hindi, Hinglish, English, or any language). Leave blank to let AI research automatically."
               className="w-full"
             />
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={useExactScript}
+                onChange={(e) => setUseExactScript(e.target.checked)}
+                className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600"
+              />
+              Use my text directly as the spoken narration (skips AI rewriting — keeps 100% exact wording & language)
+            </label>
           </div>
         </div>
       </section>

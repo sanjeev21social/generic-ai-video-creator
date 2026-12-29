@@ -12,7 +12,7 @@ export function ProjectDetailsPage() {
   const [research, setResearch] = useState<Array<{ id: string; summary: string; facts: Array<{ statement: string; source_url: string }> }>>([]);
   const [scripts, setScripts] = useState<Array<{ id: string; version: number; word_count: number; estimated_duration_sec: number; is_mock: boolean; sections: Array<{ section_number: number; title: string; narration: string }> }>>([]);
   const [storyboards, setStoryboards] = useState<Array<{ id: string; version: number; scenes: Array<{ id: string; scene_number: number; duration_sec: number; overlay_text: string; animation_spec: Record<string, unknown> }> }>>([]);
-  const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null } | null>(null);
+  const [reports, setReports] = useState<{ final_quality_report: Record<string, unknown> | null; cost_report: Record<string, unknown> | null; youtube_metadata: Record<string, unknown> | null; video_outputs?: Array<Record<string, unknown>> } | null>(null);
   const [tab, setTab] = useState<'overview' | 'folders' | 'research' | 'script' | 'storyboard' | 'reports' | 'jobs'>('overview');
   const [llmMode, setLlmMode] = useState<'mock' | 'ollama'>('ollama');
   const [ttsMode, setTtsMode] = useState<'local' | 'edge_tts' | 'mock'>('edge_tts');
@@ -24,6 +24,8 @@ export function ProjectDetailsPage() {
   const [enableWaveform, setEnableWaveform] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [generatedVideoPath, setGeneratedVideoPath] = useState<string | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -43,6 +45,10 @@ export function ProjectDetailsPage() {
       setScripts(scrList);
       setStoryboards(sbList);
       setReports(rep);
+      const latestOut = (rep?.video_outputs || []).slice(-1)[0];
+      if (typeof latestOut?.file_path === 'string' && latestOut.file_path) {
+        setGeneratedVideoPath(latestOut.file_path);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load project.');
     }
@@ -73,8 +79,14 @@ export function ProjectDetailsPage() {
       setMessage(
         result.stopped_for_approval
           ? `Paused at approval checkpoint after: ${result.completed_stages.join(' → ')}. Review outputs, then continue.`
-          : `Pipeline executed stages: ${result.completed_stages.join(' → ')}.`
+          : result.video_file_path
+            ? `Video generated successfully! Saved at: ${result.video_file_path}`
+            : `Pipeline executed stages: ${result.completed_stages.join(' → ')}.`
       );
+      if (result.video_file_path) {
+        setGeneratedVideoPath(result.video_file_path);
+        setCopiedPath(false);
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pipeline failed.');
@@ -195,8 +207,27 @@ export function ProjectDetailsPage() {
       </div>
 
       {message && (
-        <div className="rounded-lg border border-emerald-700/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200">
-          {message}
+        <div className="rounded-lg border border-emerald-700/40 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200 space-y-2">
+          <div>{message}</div>
+          {generatedVideoPath && (
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="flex-1 min-w-0 truncate rounded bg-slate-950 border border-emerald-800/50 px-2.5 py-1 font-mono text-[11px] text-emerald-300">
+                {generatedVideoPath}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(generatedVideoPath).then(() => {
+                    setCopiedPath(true);
+                    window.setTimeout(() => setCopiedPath(false), 2000);
+                  });
+                }}
+                className="rounded border border-emerald-600/60 bg-emerald-900/40 px-2.5 py-1 text-[11px] font-medium text-emerald-100 hover:bg-emerald-800/50"
+              >
+                {copiedPath ? 'Copied!' : 'Copy Path'}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {error && (

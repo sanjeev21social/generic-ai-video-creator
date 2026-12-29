@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from backend.models import MediaAsset, Project, Script, Storyboard, Subtitle
 from backend.providers.cost_guard import ZeroCostGuard
 from backend.providers.interfaces import LLMProvider, SubtitleProvider, TTSProvider
-from backend.providers.tts import concatenate_wavs
+from backend.providers.tts import LocalTTSProvider, concatenate_wavs
 
 logger = logging.getLogger(__name__)
 
@@ -44,38 +44,77 @@ class VoiceGenerationAgent:
 
         for scene in storyboard.scenes:
             seg_path = audio_dir / f"scene_{scene.scene_number:03d}.wav"
-            try:
-                res = self.tts.synthesize(
-                    text=scene.narration_text,
-                    output_path=seg_path,
-                    language=project.language,
-                    voice_id=project.narration_voice,
-                    accent=project.accent,
-                    expected_duration_sec=scene.duration_sec if is_mock else None,
-                )
-                segment_paths.append(res.file_path)
-                scene_durations[scene.scene_number] = res.duration_sec
-                engine_used = res.provider_name
-                voice_used = res.voice_id
-                is_mock = res.is_mock
-                self.session.add(
-                    MediaAsset(
-                        project_id=project.id,
-                        scene_id=scene.id,
-                        asset_type="audio",
-                        file_path=str(res.file_path),
-                        mime_type="audio/wav",
-                        source=f"Local TTS ({res.provider_name}: {res.voice_id})",
-                        license="Original / Local",
-                        duration_sec=res.duration_sec,
-                        approval_status="approved",
-                    )
-                )
-            except Exception as exc:
-                err_msg = f"Scene {scene.scene_number} TTS failed ({self.tts.provider_name}): {exc}"
+            clean_narr = (scene.narration_text or "").strip()
+            if not clean_narr:
+                err_msg = f"Scene {scene.scene_number} skipped: empty narration text."
                 logger.warning(err_msg)
                 failed_segments.append(scene.scene_number)
                 errors.append(err_msg)
+                continue
+
+            res = None
+            last_exc: Exception | None = None
+            # Attempt selected provider with 1 automatic retry (handles brief edge-tts network blips)
+            for attempt in range(2):
+                try:
+                    res = self.tts.synthesize(
+                        text=clean_narr,
+                        output_path=seg_path,
+                        language=project.language,
+                        voice_id=project.narration_voice,
+                        accent=project.accent,
+                        expected_duration_sec=scene.duration_sec if is_mock else None,
+                    )
+                    break
+                except Exception as exc:
+                    last_exc = exc
+
+            # Free offline safety fallback: if edge_tts fails (e.g., not installed / offline),
+            # fall back to local OS TTS (Windows SAPI5 / macOS say / espeak-ng) so videos are never silent.
+            if res is None and self.tts.provider_name == "edge_tts":
+                try:
+                    fallback_tts = LocalTTSProvider()
+                    res = fallback_tts.synthesize(
+                        text=clean_narr,
+                        output_path=seg_path,
+                        language=project.language,
+                        voice_id="",
+                        accent=project.accent,
+                    )
+                    warn_msg = (
+                        f"Scene {scene.scene_number}: edge_tts failed ({last_exc}); "
+                        f"fell back to offline {res.provider_name}."
+                    )
+                    logger.warning(warn_msg)
+                    errors.append(warn_msg)
+                except Exception as fb_exc:
+                    last_exc = fb_exc
+
+            if res is None:
+                err_msg = f"Scene {scene.scene_number} TTS failed ({self.tts.provider_name}): {last_exc}"
+                logger.warning(err_msg)
+                failed_segments.append(scene.scene_number)
+                errors.append(err_msg)
+                continue
+
+            segment_paths.append(res.file_path)
+            scene_durations[scene.scene_number] = res.duration_sec
+            engine_used = res.provider_name
+            voice_used = res.voice_id
+            is_mock = res.is_mock
+            self.session.add(
+                MediaAsset(
+                    project_id=project.id,
+                    scene_id=scene.id,
+                    asset_type="audio",
+                    file_path=str(res.file_path),
+                    mime_type="audio/wav",
+                    source=f"Local TTS ({res.provider_name}: {res.voice_id})",
+                    license="Original / Local",
+                    duration_sec=res.duration_sec,
+                    approval_status="approved",
+                )
+            )
 
         master_path = audio_dir / "narration_master.wav"
         total_duration = concatenate_wavs(segment_paths, master_path, pause_sec=0.25) if segment_paths else 0.0

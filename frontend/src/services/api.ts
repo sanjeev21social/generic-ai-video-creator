@@ -214,6 +214,7 @@ export const api = {
       current_stage: string;
       stopped_for_approval: boolean;
       video_output_id: string | null;
+      video_file_path?: string | null;
     }>(`/projects/${projectId}/pipeline/run`, {
       method: 'POST',
       body: JSON.stringify(opts),

@@ -11,6 +11,45 @@ from backend.providers.interfaces import LLMProvider, ResearchProvider
 from backend.providers.storage import StorageProvider, get_storage_provider
 from backend.utils.language import build_language_directive, needs_language_rewrite
 
+EXACT_SCRIPT_MARKER = "[USE_EXACT_SCRIPT]"
+
+
+def _parse_user_context(raw: str) -> tuple[bool, str]:
+    """Extract optional exact-script flag and clean user-supplied topic context/content."""
+    text = (raw or "").strip()
+    if text.startswith(EXACT_SCRIPT_MARKER):
+        return True, text[len(EXACT_SCRIPT_MARKER) :].strip()
+    return False, text
+
+
+def _split_user_script_into_sections(text: str, total_duration_sec: int, fallback_title: str) -> list[dict[str, Any]]:
+    """Split user-supplied script/content cleanly into balanced narration sections."""
+    paragraphs = [p.strip() for p in text.replace("\r\n", "\n").split("\n\n") if p.strip()]
+    if len(paragraphs) == 1:
+        # Try single-line breaks if user pasted line-by-line
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        if len(lines) >= 2:
+            paragraphs = lines
+    if not paragraphs:
+        paragraphs = [text.strip()]
+
+    total_words = max(1, sum(len(p.split()) for p in paragraphs))
+    est_total = max(15, total_duration_sec)
+    sections: list[dict[str, Any]] = []
+    for idx, para in enumerate(paragraphs, start=1):
+        w_count = max(1, len(para.split()))
+        dur = max(6, round(max((w_count / 140.0) * 60, est_total * (w_count / total_words))))
+        short_title = " ".join(para.split()[:5]).rstrip(".,;:!?।") or f"{fallback_title} ({idx})"
+        sections.append(
+            {
+                "section_number": idx,
+                "title": short_title[:70],
+                "narration": para,
+                "estimated_duration_sec": dur,
+            }
+        )
+    return sections
+
 
 class ResearchAgent:
     """Agent 1: Collects grounded facts, uncertain claims, and source URLs."""
@@ -33,11 +72,32 @@ class ResearchAgent:
     def run(self, project: Project, chapter: Chapter | None = None, job_id: str | None = None) -> ResearchDocument:
         self.guard.authorize(self.research_provider, project=project, user_approved=True)
         query_topic = f"{project.topic}: {chapter.title}" if chapter else project.topic
+        _, user_context = _parse_user_context(project.additional_instructions)
         result = self.research_provider.research(
             topic=query_topic,
             category=project.category,
             language=project.language,
         )
+        # Prioritize user-supplied context/content so small local models stay strictly on topic!
+        if user_context:
+            from backend.providers.interfaces import ResearchFact, ResearchSourceItem
+
+            ctx_chunks = [c.strip() for c in user_context.split("\n\n") if c.strip()][:6]
+            user_facts = [
+                ResearchFact(statement=chunk[:420], source_url="user://provided-context", confidence="user_provided")
+                for chunk in ctx_chunks
+            ]
+            result.summary = user_context[:1200]
+            result.facts = [*user_facts, *result.facts][:12]
+            result.sources = [
+                ResearchSourceItem(
+                    title="User-Provided Context / Source Content",
+                    url="user://provided-context",
+                    source_language=project.language,
+                    credibility_note="Supplied directly by the user as primary topic grounding.",
+                ),
+                *result.sources,
+            ][:6]
         self.guard.record_usage(
             project_id=project.id,
             job_id=job_id,
@@ -517,17 +577,37 @@ class ScriptWriterAgent:
         duration_sec = chapter.estimated_duration_sec if chapter else project.duration_target_sec
         target_words = self._target_words(duration_sec, project.language)
 
-        if self.llm.execution_mode == "mock":
+        use_exact_script, user_context = _parse_user_context(project.additional_instructions)
+        subject = chapter.title if chapter else project.topic
+
+        if use_exact_script and user_context:
+            sections = _split_user_script_into_sections(user_context, duration_sec, subject)
+            full_text = "\n\n".join(s["narration"] for s in sections)
+            md = f"# {subject}\n\n" + "\n\n".join(
+                f"## {s['title']}\n\n{s['narration']}" for s in sections
+            )
+            script_data = {
+                "title": subject,
+                "language": project.language,
+                "audience": project.audience,
+                "provider": "user_provided_script",
+                "is_mock": False,
+                "sections": sections,
+                "full_narration": full_text,
+                "markdown": md,
+            }
+        elif self.llm.execution_mode == "mock":
             script_data = self._build_mock_script(
                 project, research, outline or {}, chapter, continuity_context
             )
         else:
-            subject = chapter.title if chapter else project.topic
             facts_list = [
                 str(f.get("statement", "")).strip()
                 for f in (research.key_facts_json if research else [])[:8]
                 if f.get("statement")
             ]
+            # Ground user context directly in every section so small Ollama models stay strictly on topic
+            ctx_chunks = [c.strip() for c in user_context.split("\n\n") if c.strip()] if user_context else []
             # Use outline sections so small local models (qwen2.5:1.5b) write full-length
             # scripts reliably ONE focused section at a time instead of truncating a mega-JSON!
             plan_sections = list(outline.get("sections", [])) if isinstance(outline, dict) else []
@@ -551,6 +631,7 @@ class ScriptWriterAgent:
                 if duration_sec <= 90:
                     sec_words = words_per_sec
                 relevant_fact = facts_list[(idx - 1) % len(facts_list)] if facts_list else ""
+                relevant_ctx = ctx_chunks[(idx - 1) % len(ctx_chunks)][:900] if ctx_chunks else ""
                 lang_rule = build_language_directive(project.language)
                 prompt = (
                     f"{lang_rule}\n"
@@ -559,10 +640,10 @@ class ScriptWriterAgent:
                     f"of an engaging {project.audience} educational video on '{subject}' ({project.category}).\n"
                     f"Section goal: {sec_goal}\n"
                     f"Target length: approximately {sec_words} words.\n"
-                    + (f"Fact to include (translate into {project.language} if needed): {relevant_fact}\n" if relevant_fact else "")
+                    + (f"USER-PROVIDED SOURCE CONTENT (base this section STRICTLY on this context):\n{relevant_ctx}\n" if relevant_ctx else "")
+                    + (f"Fact to include (translate into {project.language} if needed): {relevant_fact}\n" if relevant_fact and not relevant_ctx else "")
                     + (f"Already covered (do not repeat): {', '.join(prev_titles)}\n" if prev_titles else "")
                     + (f"Continuity context: {continuity_context}\n" if continuity_context and idx == 1 else "")
-                    + (f"Extra instructions: {project.additional_instructions}\n" if project.additional_instructions else "")
                     + f"\nREMINDER: {lang_rule}"
                 )
                 try:

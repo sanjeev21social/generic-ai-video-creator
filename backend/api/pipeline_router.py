@@ -512,12 +512,19 @@ def run_full_pipeline(project_id: str, body: StageRunRequest, db: Session = Depe
             enable_web_visuals=body.enable_web_visuals,
             enable_waveform=body.enable_waveform,
         )
+        video_out_id = state.get("video_output_id")
+        video_file_path = None
+        if video_out_id:
+            vo = db.get(VideoOutput, video_out_id)
+            if vo and vo.file_path:
+                video_file_path = vo.file_path
         return {
             "job_id": state.get("job_id"),
             "completed_stages": state.get("completed_stages", []),
             "current_stage": state.get("current_stage"),
             "stopped_for_approval": state.get("stopped_for_approval", False),
-            "video_output_id": state.get("video_output_id"),
+            "video_output_id": video_out_id,
+            "video_file_path": video_file_path,
         }
     except Exception as exc:
         raise _err(exc) from exc

@@ -70,7 +70,7 @@ class ProjectCreateRequest(BaseModel):
     aspect_ratio: AspectRatio = "16:9"
     music_enabled: bool = False
     music_track_id: str | None = Field(default=None, max_length=128)
-    additional_instructions: str = Field(default="", max_length=4000)
+    additional_instructions: str = Field(default="", max_length=20000)
     output_base_dir: str = Field(..., min_length=1, max_length=2048)
     output_dir_confirmed: bool = False
     zero_cost_mode: bool = True
