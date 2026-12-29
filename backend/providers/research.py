@@ -134,19 +134,34 @@ class FreeWebResearchProvider(ResearchProvider):
         facts: list[ResearchFact] = []
         summary_parts: list[str] = []
 
+        last_err: Exception | None = None
         with httpx.Client(timeout=self.timeout_seconds, headers=headers) as client:
             for lang_code, query in candidates:
                 try:
                     sources, facts, summary_parts = self._search_wiki(client, lang_code, query, max_sources)
                     if sources:
                         break
-                except Exception:
+                except Exception as exc:
+                    last_err = exc
                     continue
 
         if not sources:
-            raise RuntimeError(
-                f"No free web references found for '{topic}' in language '{language}'. "
-                "Try broadening the topic or switching RESEARCH_PROVIDER=mock."
+            # Never crash the entire video pipeline on a zero-hit or blocked Wikipedia query;
+            # continue cleanly so Ollama / user-provided content can still generate the video.
+            note = (
+                f"Wikipedia lookup returned no hits for '{topic}' ({language})"
+                + (f": {last_err}" if last_err else ".")
+                + " Proceeding without external web citations."
+            )
+            return ResearchResult(
+                topic=topic,
+                language=language,
+                summary=f"Topic overview for '{topic}' ({category}) in {language}.",
+                facts=[],
+                uncertain_claims=[note],
+                sources=[],
+                provider_name=self.provider_name,
+                is_mock=False,
             )
 
         return ResearchResult(
